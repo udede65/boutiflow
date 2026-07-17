@@ -74,12 +74,12 @@
         updated: 'Last updated: May 2026',
         sections: [
           ['1. Introduction', 'Welcome to BoutiFlow. We respect your privacy and are committed to protecting your personal data. This policy explains how we handle data when you use our mobile application.'],
-          ['2. Data We Collect', 'BoutiFlow is an offline-first hotel management app. The data you enter may include account information, hotel profile details, room settings, reservation records, guest names, guest contact details, ID or passport numbers that you manually enter, payment records, income and expense records, and app preferences.'],
-          ['3. Service Providers', 'If you sign in, use cloud sync, subscriptions, or premium features, relevant data may be processed by Supabase for authentication and cloud sync, RevenueCat for subscription status, Apple for App Store purchases, and advertising or analytics providers where applicable.'],
+          ['2. Data We Collect', 'BoutiFlow is an offline-first hotel management app. The data you enter may include account information, hotel profile details, room settings, reservation records, guest names, guest contact details, ID or passport numbers that you manually enter, payment records, income and expense records, and app preferences. For eligible free-plan users, advertising services may process device identifiers, IP address, diagnostics, and ad interaction data according to consent choices and platform settings.'],
+          ['3. Service Providers', 'Supabase provides authentication and optional cloud sync. RevenueCat and Apple process subscription status and App Store purchases. Google AdMob provides advertising for eligible free-plan users. Optional Google ML Kit document recognition runs on the device.'],
           ['4. How We Use Data', 'We use your data to provide app features such as managing reservations, guests, rooms, payments, finance records, reports, and subscriptions. We do not sell your personal data.'],
           ['5. Data Security', 'We use reasonable technical and organizational safeguards to help protect your data from unauthorized access, loss, alteration, or disclosure.'],
-          ['6. Your Rights', 'You can request access, correction, or deletion of your data. For cloud-synced data, open BoutiFlow and go to Settings > Legal & Support > Delete Account. You can also contact us from the support page. Local-only data can be removed by deleting the app or clearing local app data.'],
-          ['7. Contact Us', 'For privacy questions, contact support@boutiflow.com.'],
+          ['6. Your Rights', 'You can review or change advertising consent from the app when privacy options are required. You can request access, correction, or deletion of your data. For cloud-synced data, open BoutiFlow and go to Settings > Legal & Support > Delete Account. Local-only data can be removed by deleting the app or clearing local app data.'],
+          ['7. Contact Us', 'For privacy questions, contact dedeapps.dev@gmail.com.'],
         ],
       },
       tr: {
@@ -88,12 +88,12 @@
         updated: 'Son güncelleme: Mayıs 2026',
         sections: [
           ['1. Giriş', 'BoutiFlow olarak gizliliğinize önem veriyoruz. Bu politika, mobil uygulamayı kullanırken verilerinizi nasıl işlediğimizi açıklar.'],
-          ['2. Topladığımız Veriler', 'BoutiFlow çevrimdışı öncelikli bir otel yönetim uygulamasıdır. Girdiğiniz veriler kullanıcı hesabı, otel profili, oda ayarları, rezervasyon kayıtları, misafir adı, misafir iletişim bilgileri, sizin manuel girdiğiniz kimlik veya pasaport numarası, ödeme kayıtları, gelir-gider kayıtları ve uygulama tercihlerini içerebilir.'],
-          ['3. Hizmet Sağlayıcılar', 'Giriş yaptığınızda, bulut senkronizasyonu, abonelik veya premium özellikleri kullandığınızda ilgili veriler Supabase, RevenueCat, Apple ve gerekli olduğunda reklam/analitik sağlayıcıları tarafından işlenebilir. Supabase kimlik doğrulama ve bulut senkronizasyonu, RevenueCat abonelik durumu, Apple App Store satın alımları için kullanılır.'],
+          ['2. Topladığımız Veriler', 'BoutiFlow çevrimdışı öncelikli bir otel yönetim uygulamasıdır. Girdiğiniz veriler kullanıcı hesabı, otel profili, oda ayarları, rezervasyon kayıtları, misafir adı ve iletişim bilgileri, manuel girdiğiniz kimlik veya pasaport numarası, ödeme kayıtları, gelir-gider kayıtları ve uygulama tercihlerini içerebilir. Uygun ücretsiz plan kullanıcılarında reklam hizmetleri, izin tercihleri ve platform ayarlarına göre cihaz tanımlayıcıları, IP adresi, tanılama ve reklam etkileşim verilerini işleyebilir.'],
+          ['3. Hizmet Sağlayıcılar', 'Supabase kimlik doğrulama ve isteğe bağlı bulut senkronizasyonu sağlar. RevenueCat ve Apple abonelik durumunu ve App Store satın alımlarını işler. Google AdMob uygun ücretsiz plan kullanıcılarına reklam sunar. İsteğe bağlı Google ML Kit belge tanıma işlemi cihazda çalışır.'],
           ['4. Verileri Kullanma Amacımız', 'Verileri rezervasyon, misafir, oda, ödeme, finans kayıtları, raporlar ve abonelik özelliklerini çalıştırmak için kullanırız. Kişisel verilerinizi satmayız.'],
           ['5. Veri Güvenliği', 'Verilerin yetkisiz erişim, kayıp, değişiklik veya ifşaya karşı korunmasına yardımcı olmak için makul teknik ve organizasyonel önlemler kullanırız.'],
-          ['6. Haklarınız', 'Verilerinize erişim, düzeltme veya silme talep edebilirsiniz. Bulutla senkronize edilen veriler için BoutiFlow içinde Ayarlar > Yasal & Destek > Hesabı Sil bölümünden talep başlatabilirsiniz. Yalnızca cihazda tutulan veriler uygulamayı silerek veya yerel uygulama verilerini temizleyerek kaldırılabilir.'],
-          ['7. İletişim', 'Gizlilik soruları için support@boutiflow.com adresinden bize ulaşabilirsiniz.'],
+          ['6. Haklarınız', 'Gerektiğinde uygulama içinden reklam izinlerinizi görüntüleyebilir veya değiştirebilirsiniz. Verilerinize erişim, düzeltme veya silme talep edebilirsiniz. Bulutla senkronize edilen veriler için BoutiFlow içinde Ayarlar > Yasal & Destek > Hesabı Sil bölümünden talep başlatabilirsiniz. Yalnızca cihazda tutulan veriler uygulamayı silerek veya yerel uygulama verilerini temizleyerek kaldırılabilir.'],
+          ['7. İletişim', 'Gizlilik soruları için dedeapps.dev@gmail.com adresinden bize ulaşabilirsiniz.'],
         ],
       },
       de: {
@@ -102,12 +102,12 @@
         updated: 'Zuletzt aktualisiert: Mai 2026',
         sections: [
           ['1. Einführung', 'BoutiFlow respektiert Ihre Privatsphäre. Diese Erklärung beschreibt, wie wir Daten bei der Nutzung unserer mobilen App verarbeiten.'],
-          ['2. Erhobene Daten', 'BoutiFlow ist eine Offline-First-App für Hotelverwaltung. Die von Ihnen eingegebenen Daten können Kontoinformationen, Hotelprofil, Zimmereinstellungen, Reservierungen, Gästenamen, Kontaktdaten, manuell eingegebene Ausweis- oder Passnummern, Zahlungsdaten, Einnahmen/Ausgaben und App-Einstellungen enthalten.'],
-          ['3. Dienstleister', 'Bei Anmeldung, Cloud-Sync, Abonnements oder Premium-Funktionen können relevante Daten von Supabase, RevenueCat, Apple und gegebenenfalls Werbe-/Analysediensten verarbeitet werden.'],
+          ['2. Erhobene Daten', 'BoutiFlow ist eine Offline-First-App für Hotelverwaltung. Die eingegebenen Daten können Konto, Hotelprofil, Zimmer, Reservierungen, Gästedaten, Ausweis- oder Passnummern, Zahlungen, Einnahmen/Ausgaben und Einstellungen enthalten. Bei berechtigten Nutzern des Gratisplans können Werbedienste abhängig von Einwilligung und Plattformeinstellungen Gerätekennungen, IP-Adresse, Diagnosen und Anzeigeninteraktionen verarbeiten.'],
+          ['3. Dienstleister', 'Supabase stellt Authentifizierung und optionalen Cloud-Sync bereit. RevenueCat und Apple verarbeiten Abonnementstatus und App-Store-Käufe. Google AdMob liefert Werbung für berechtigte Nutzer des Gratisplans. Die optionale Dokumenterkennung mit Google ML Kit erfolgt auf dem Gerät.'],
           ['4. Nutzung der Daten', 'Wir verwenden Daten zur Bereitstellung von Reservierungen, Gästen, Zimmern, Zahlungen, Finanzaufzeichnungen, Berichten und Abonnements. Wir verkaufen Ihre personenbezogenen Daten nicht.'],
           ['5. Datensicherheit', 'Wir setzen angemessene technische und organisatorische Schutzmaßnahmen gegen unbefugten Zugriff, Verlust, Änderung oder Offenlegung ein.'],
-          ['6. Ihre Rechte', 'Sie können Zugriff, Berichtigung oder Löschung verlangen. Für Cloud-Daten öffnen Sie BoutiFlow und gehen zu Einstellungen > Rechtliches & Hilfe > Konto löschen. Nur lokal gespeicherte Daten können durch Löschen der App oder der lokalen App-Daten entfernt werden.'],
-          ['7. Kontakt', 'Bei Datenschutzfragen kontaktieren Sie support@boutiflow.com.'],
+          ['6. Ihre Rechte', 'Sie können Ihre Werbeeinwilligung in der App prüfen oder ändern, wenn Datenschutzoptionen erforderlich sind. Sie können Zugriff, Berichtigung oder Löschung verlangen. Für Cloud-Daten öffnen Sie BoutiFlow und gehen zu Einstellungen > Rechtliches & Hilfe > Konto löschen. Lokale Daten können durch Löschen der App entfernt werden.'],
+          ['7. Kontakt', 'Bei Datenschutzfragen kontaktieren Sie dedeapps.dev@gmail.com.'],
         ],
       },
       ru: {
@@ -116,12 +116,12 @@
         updated: 'Обновлено: май 2026',
         sections: [
           ['1. Введение', 'BoutiFlow уважает вашу конфиденциальность. Эта политика объясняет, как мы обрабатываем данные при использовании мобильного приложения.'],
-          ['2. Какие данные мы собираем', 'BoutiFlow работает по принципу offline-first для управления отелем. Введенные вами данные могут включать учетную запись, профиль отеля, настройки номеров, бронирования, имена гостей, контактные данные, вручную введенные номера документов или паспортов, платежи, доходы/расходы и настройки приложения.'],
-          ['3. Поставщики услуг', 'При входе, облачной синхронизации, подписках или premium-функциях данные могут обрабатываться Supabase, RevenueCat, Apple, а также рекламными или аналитическими поставщиками, если применимо.'],
+          ['2. Какие данные мы собираем', 'BoutiFlow работает по принципу offline-first. Данные могут включать учетную запись, объект, номера, бронирования, сведения о гостях, документы, платежи, доходы/расходы и настройки. Для пользователей бесплатного плана рекламные сервисы могут обрабатывать идентификаторы устройства, IP-адрес, диагностику и взаимодействия с рекламой с учетом согласия и настроек платформы.'],
+          ['3. Поставщики услуг', 'Supabase обеспечивает аутентификацию и облачную синхронизацию. RevenueCat и Apple обрабатывают подписки и покупки App Store. Google AdMob показывает рекламу пользователям бесплатного плана. Распознавание документов Google ML Kit выполняется на устройстве.'],
           ['4. Как мы используем данные', 'Мы используем данные для работы функций бронирования, гостей, номеров, платежей, финансов, отчетов и подписок. Мы не продаем персональные данные.'],
           ['5. Безопасность данных', 'Мы применяем разумные технические и организационные меры для защиты данных от несанкционированного доступа, потери, изменения или раскрытия.'],
-          ['6. Ваши права', 'Вы можете запросить доступ, исправление или удаление данных. Для облачных данных откройте BoutiFlow и перейдите в Настройки > Правовая информация > Удалить аккаунт. Локальные данные можно удалить, удалив приложение или очистив локальные данные приложения.'],
-          ['7. Контакты', 'По вопросам конфиденциальности пишите на support@boutiflow.com.'],
+          ['6. Ваши права', 'При необходимости вы можете просмотреть или изменить согласие на рекламу в приложении. Вы можете запросить доступ, исправление или удаление данных. Для облачных данных откройте BoutiFlow и перейдите в Настройки > Правовая информация > Удалить аккаунт. Локальные данные удаляются вместе с приложением.'],
+          ['7. Контакты', 'По вопросам конфиденциальности пишите на dedeapps.dev@gmail.com.'],
         ],
       },
       fr: {
@@ -130,12 +130,12 @@
         updated: 'Dernière mise à jour : mai 2026',
         sections: [
           ['1. Introduction', 'BoutiFlow respecte votre vie privée. Cette politique explique comment nous traitons les données lorsque vous utilisez notre application mobile.'],
-          ['2. Données collectées', 'BoutiFlow est une application de gestion hôtelière offline-first. Les données saisies peuvent inclure compte utilisateur, profil hôtel, paramètres des chambres, réservations, noms et contacts des clients, numéros d’identité ou passeport saisis manuellement, paiements, revenus/dépenses et préférences.'],
-          ['3. Prestataires', 'Si vous vous connectez, utilisez la synchronisation cloud, les abonnements ou les fonctions premium, les données pertinentes peuvent être traitées par Supabase, RevenueCat, Apple et, le cas échéant, des fournisseurs publicitaires ou analytiques.'],
+          ['2. Données collectées', 'BoutiFlow est une application offline-first. Les données peuvent inclure compte, établissement, chambres, réservations, clients, documents, paiements, revenus/dépenses et préférences. Pour les utilisateurs éligibles du plan gratuit, les services publicitaires peuvent traiter identifiants d’appareil, adresse IP, diagnostics et interactions publicitaires selon le consentement et les réglages de la plateforme.'],
+          ['3. Prestataires', 'Supabase fournit l’authentification et la synchronisation cloud facultative. RevenueCat et Apple traitent les abonnements et achats App Store. Google AdMob fournit la publicité aux utilisateurs éligibles du plan gratuit. La reconnaissance de documents Google ML Kit s’exécute sur l’appareil.'],
           ['4. Utilisation des données', 'Nous utilisons vos données pour gérer réservations, clients, chambres, paiements, finances, rapports et abonnements. Nous ne vendons pas vos données personnelles.'],
           ['5. Sécurité', 'Nous appliquons des mesures techniques et organisationnelles raisonnables pour protéger les données contre l’accès non autorisé, la perte, la modification ou la divulgation.'],
-          ['6. Vos droits', 'Vous pouvez demander l’accès, la correction ou la suppression de vos données. Pour les données synchronisées, ouvrez BoutiFlow puis Paramètres > Légal & Support > Supprimer le compte. Les données locales peuvent être supprimées en supprimant l’application ou ses données locales.'],
-          ['7. Contact', 'Pour toute question de confidentialité, contactez support@boutiflow.com.'],
+          ['6. Vos droits', 'Vous pouvez consulter ou modifier votre consentement publicitaire dans l’app lorsque les options de confidentialité sont requises. Vous pouvez demander l’accès, la correction ou la suppression de vos données. Pour les données cloud, ouvrez BoutiFlow puis Paramètres > Légal & Support > Supprimer le compte.'],
+          ['7. Contact', 'Pour toute question de confidentialité, contactez dedeapps.dev@gmail.com.'],
         ],
       },
       es: {
@@ -144,12 +144,12 @@
         updated: 'Última actualización: mayo de 2026',
         sections: [
           ['1. Introducción', 'BoutiFlow respeta tu privacidad. Esta política explica cómo tratamos los datos cuando usas nuestra aplicación móvil.'],
-          ['2. Datos que recopilamos', 'BoutiFlow es una app de gestión hotelera offline-first. Los datos introducidos pueden incluir cuenta, perfil del hotel, configuración de habitaciones, reservas, nombres y contactos de huéspedes, números de documento o pasaporte introducidos manualmente, pagos, ingresos/gastos y preferencias.'],
-          ['3. Proveedores', 'Si inicias sesión, usas sincronización en la nube, suscripciones o funciones premium, los datos relevantes pueden ser tratados por Supabase, RevenueCat, Apple y, cuando corresponda, proveedores de publicidad o analítica.'],
+          ['2. Datos que recopilamos', 'BoutiFlow es una app offline-first. Los datos pueden incluir cuenta, alojamiento, habitaciones, reservas, huéspedes, documentos, pagos, ingresos/gastos y preferencias. Para usuarios elegibles del plan gratuito, los servicios publicitarios pueden tratar identificadores del dispositivo, dirección IP, diagnósticos e interacciones con anuncios según el consentimiento y los ajustes de la plataforma.'],
+          ['3. Proveedores', 'Supabase proporciona autenticación y sincronización opcional. RevenueCat y Apple procesan suscripciones y compras de App Store. Google AdMob muestra publicidad a usuarios elegibles del plan gratuito. El reconocimiento de documentos de Google ML Kit se ejecuta en el dispositivo.'],
           ['4. Uso de datos', 'Usamos los datos para gestionar reservas, huéspedes, habitaciones, pagos, finanzas, informes y suscripciones. No vendemos tus datos personales.'],
           ['5. Seguridad', 'Aplicamos medidas técnicas y organizativas razonables para proteger los datos frente a acceso no autorizado, pérdida, alteración o divulgación.'],
-          ['6. Tus derechos', 'Puedes solicitar acceso, corrección o eliminación de tus datos. Para datos sincronizados, abre BoutiFlow y ve a Ajustes > Legal y Soporte > Eliminar cuenta. Los datos locales pueden eliminarse borrando la app o limpiando sus datos locales.'],
-          ['7. Contacto', 'Para preguntas de privacidad, contacta con support@boutiflow.com.'],
+          ['6. Tus derechos', 'Puedes revisar o cambiar el consentimiento publicitario en la app cuando se requieran opciones de privacidad. Puedes solicitar acceso, corrección o eliminación de tus datos. Para datos sincronizados, abre BoutiFlow y ve a Ajustes > Legal y Soporte > Eliminar cuenta. Los datos locales se eliminan al borrar la app.'],
+          ['7. Contacto', 'Para preguntas de privacidad, contacta con dedeapps.dev@gmail.com.'],
         ],
       },
     },
@@ -239,7 +239,7 @@
           ['How do I upgrade to Premium?', 'Open Settings inside the app and choose Upgrade to Premium. You can select a monthly or annual plan.'],
           ['How do I delete my account?', 'Open BoutiFlow and go to Settings > Legal & Support > Delete Account. The app opens a pre-filled support email so we can verify and process deletion of your account and cloud-synced data.'],
           ['Can I generate reports?', 'Yes. BoutiFlow can generate operational and finance reports from your reservations, payments, income, and expenses.'],
-          ['Still need help?', 'If you could not find an answer, contact our support team at support@boutiflow.com.'],
+          ['Still need help?', 'If you could not find an answer, contact our support team at dedeapps.dev@gmail.com.'],
         ],
       },
       tr: {
@@ -253,7 +253,7 @@
           ['Premium’a nasıl geçerim?', 'Uygulama içindeki Ayarlar bölümünden Premium’a Yükselt seçeneğini açın. Aylık veya yıllık plan seçebilirsiniz.'],
           ['Hesabımı nasıl silerim?', 'BoutiFlow içinde Ayarlar > Yasal & Destek > Hesabı Sil bölümüne gidin. Uygulama, hesabınızı ve bulutla senkronize verilerinizi doğrulayıp silebilmemiz için hazır bir destek e-postası açar.'],
           ['Rapor oluşturabilir miyim?', 'Evet. BoutiFlow rezervasyon, ödeme, gelir ve gider kayıtlarından operasyonel ve finans raporları oluşturabilir.'],
-          ['Hala yardıma mı ihtiyacınız var?', 'Cevap bulamadıysanız support@boutiflow.com adresinden destek ekibimize ulaşın.'],
+          ['Hala yardıma mı ihtiyacınız var?', 'Cevap bulamadıysanız dedeapps.dev@gmail.com adresinden destek ekibimize ulaşın.'],
         ],
       },
       de: {
@@ -267,7 +267,7 @@
           ['Wie upgrade ich auf Premium?', 'Öffnen Sie Einstellungen in der App und wählen Sie Upgrade auf Premium. Sie können einen Monats- oder Jahresplan wählen.'],
           ['Wie lösche ich mein Konto?', 'Öffnen Sie BoutiFlow und gehen Sie zu Einstellungen > Rechtliches & Hilfe > Konto löschen. Die App öffnet eine vorbereitete Support-E-Mail zur Verifizierung und Löschung.'],
           ['Kann ich Berichte erstellen?', 'Ja. BoutiFlow erstellt Betriebs- und Finanzberichte aus Reservierungen, Zahlungen, Einnahmen und Ausgaben.'],
-          ['Brauchen Sie weitere Hilfe?', 'Wenn Sie keine Antwort gefunden haben, kontaktieren Sie support@boutiflow.com.'],
+          ['Brauchen Sie weitere Hilfe?', 'Wenn Sie keine Antwort gefunden haben, kontaktieren Sie dedeapps.dev@gmail.com.'],
         ],
       },
       ru: {
@@ -281,7 +281,7 @@
           ['Как перейти на Premium?', 'Откройте Настройки в приложении и выберите переход на Premium. Доступны месячный и годовой планы.'],
           ['Как удалить аккаунт?', 'Откройте BoutiFlow и перейдите в Настройки > Правовая информация > Удалить аккаунт. Приложение откроет подготовленное письмо в поддержку для проверки и удаления.'],
           ['Можно ли создавать отчеты?', 'Да. BoutiFlow создает операционные и финансовые отчеты из бронирований, платежей, доходов и расходов.'],
-          ['Нужна помощь?', 'Если вы не нашли ответ, напишите на support@boutiflow.com.'],
+          ['Нужна помощь?', 'Если вы не нашли ответ, напишите на dedeapps.dev@gmail.com.'],
         ],
       },
       fr: {
@@ -295,7 +295,7 @@
           ['Comment passer à Premium ?', 'Ouvrez les Paramètres dans l’app et choisissez Passer à Premium. Vous pouvez choisir un plan mensuel ou annuel.'],
           ['Comment supprimer mon compte ?', 'Ouvrez BoutiFlow puis Paramètres > Légal & Support > Supprimer le compte. L’app ouvre un e-mail préparé pour vérifier et traiter la suppression.'],
           ['Puis-je créer des rapports ?', 'Oui. BoutiFlow génère des rapports opérationnels et financiers à partir des réservations, paiements, revenus et dépenses.'],
-          ['Besoin d’aide ?', 'Si vous ne trouvez pas de réponse, contactez support@boutiflow.com.'],
+          ['Besoin d’aide ?', 'Si vous ne trouvez pas de réponse, contactez dedeapps.dev@gmail.com.'],
         ],
       },
       es: {
@@ -309,7 +309,7 @@
           ['¿Cómo paso a Premium?', 'Abre Ajustes dentro de la app y elige Pasar a Premium. Puedes elegir plan mensual o anual.'],
           ['¿Cómo elimino mi cuenta?', 'Abre BoutiFlow y ve a Ajustes > Legal y Soporte > Eliminar cuenta. La app abre un email preparado para verificar y procesar la eliminación.'],
           ['¿Puedo generar informes?', 'Sí. BoutiFlow genera informes operativos y financieros desde reservas, pagos, ingresos y gastos.'],
-          ['¿Necesitas ayuda?', 'Si no encontraste respuesta, contacta con support@boutiflow.com.'],
+          ['¿Necesitas ayuda?', 'Si no encontraste respuesta, contacta con dedeapps.dev@gmail.com.'],
         ],
       },
     },
@@ -350,8 +350,8 @@
       if (index === 4) {
         const mail = document.createElement('p');
         const link = document.createElement('a');
-        link.href = `mailto:support@boutiflow.com?subject=${encodeURIComponent(common[language].accountDeletionSubject)}`;
-        link.textContent = 'support@boutiflow.com';
+        link.href = `mailto:dedeapps.dev@gmail.com?subject=${encodeURIComponent(common[language].accountDeletionSubject)}`;
+        link.textContent = 'dedeapps.dev@gmail.com';
         mail.appendChild(link);
         item.appendChild(mail);
       }
@@ -411,11 +411,11 @@
       const h2 = document.createElement('h2');
       h2.textContent = commonData.contactSupport;
       const p = document.createElement('p');
-      p.textContent = 'support@boutiflow.com';
+      p.textContent = 'dedeapps.dev@gmail.com';
       const link = document.createElement('a');
       link.className = 'btn btn-yellow';
       link.style.marginTop = '16px';
-      link.href = 'mailto:support@boutiflow.com';
+      link.href = 'mailto:dedeapps.dev@gmail.com';
       link.textContent = commonData.contactSupport;
       contact.append(h2, p, link);
       content.appendChild(contact);

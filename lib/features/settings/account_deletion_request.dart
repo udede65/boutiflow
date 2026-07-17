@@ -1,6 +1,6 @@
 import '../../core/models/entities.dart';
 
-const accountDeletionSupportEmail = 'support@boutiflow.com';
+const accountDeletionSupportEmail = 'dedeapps.dev@gmail.com';
 
 Uri buildAccountDeletionRequestUri(UserProfile user) {
   final subject = Uri.encodeComponent('BoutiFlow Account Deletion Request');
