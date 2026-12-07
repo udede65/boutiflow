@@ -71,11 +71,11 @@
       en: {
         title: 'Privacy Policy - BoutiFlow',
         heading: 'Privacy Policy',
-        updated: 'Last updated: May 2026',
+        updated: 'Last updated: December 2026',
         sections: [
           ['1. Introduction', 'Welcome to BoutiFlow. We respect your privacy and are committed to protecting your personal data. This policy explains how we handle data when you use our mobile application.'],
           ['2. Data We Collect', 'BoutiFlow is an offline-first hotel management app. The data you enter may include account information, hotel profile details, room settings, reservation records, guest names, guest contact details, ID or passport numbers that you manually enter, payment records, income and expense records, and app preferences. For eligible free-plan users, advertising services may process device identifiers, IP address, diagnostics, and ad interaction data according to consent choices and platform settings.'],
-          ['3. Service Providers', 'Supabase provides authentication and optional cloud sync. RevenueCat and Apple process subscription status and App Store purchases. Google AdMob provides advertising for eligible free-plan users. Optional Google ML Kit document recognition runs on the device.'],
+          ['3. Service Providers', 'Supabase provides authentication and optional cloud sync. Sign in with Apple and Google Sign-In are used for login. RevenueCat, Apple and Google Play process subscription status and store purchases. PostHog provides product analytics and session recordings with all text, inputs and images masked on the device. Google AdMob provides advertising for eligible free-plan users. Optional Google ML Kit document recognition runs on the device.'],
           ['4. How We Use Data', 'We use your data to provide app features such as managing reservations, guests, rooms, payments, finance records, reports, and subscriptions. We do not sell your personal data.'],
           ['5. Data Security', 'We use reasonable technical and organizational safeguards to help protect your data from unauthorized access, loss, alteration, or disclosure.'],
           ['6. Your Rights', 'You can review or change advertising consent from the app when privacy options are required. You can request access, correction, or deletion of your data. For cloud-synced data, open BoutiFlow and go to Settings > Legal & Support > Delete Account. Local-only data can be removed by deleting the app or clearing local app data.'],
@@ -85,11 +85,11 @@
       tr: {
         title: 'Gizlilik Politikası - BoutiFlow',
         heading: 'Gizlilik Politikası',
-        updated: 'Son güncelleme: Mayıs 2026',
+        updated: 'Son güncelleme: Aralık 2026',
         sections: [
           ['1. Giriş', 'BoutiFlow olarak gizliliğinize önem veriyoruz. Bu politika, mobil uygulamayı kullanırken verilerinizi nasıl işlediğimizi açıklar.'],
           ['2. Topladığımız Veriler', 'BoutiFlow çevrimdışı öncelikli bir otel yönetim uygulamasıdır. Girdiğiniz veriler kullanıcı hesabı, otel profili, oda ayarları, rezervasyon kayıtları, misafir adı ve iletişim bilgileri, manuel girdiğiniz kimlik veya pasaport numarası, ödeme kayıtları, gelir-gider kayıtları ve uygulama tercihlerini içerebilir. Uygun ücretsiz plan kullanıcılarında reklam hizmetleri, izin tercihleri ve platform ayarlarına göre cihaz tanımlayıcıları, IP adresi, tanılama ve reklam etkileşim verilerini işleyebilir.'],
-          ['3. Hizmet Sağlayıcılar', 'Supabase kimlik doğrulama ve isteğe bağlı bulut senkronizasyonu sağlar. RevenueCat ve Apple abonelik durumunu ve App Store satın alımlarını işler. Google AdMob uygun ücretsiz plan kullanıcılarına reklam sunar. İsteğe bağlı Google ML Kit belge tanıma işlemi cihazda çalışır.'],
+          ['3. Hizmet Sağlayıcılar', 'Supabase kimlik doğrulama ve isteğe bağlı bulut senkronizasyonu sağlar. Giriş için Apple ile Giriş ve Google ile Giriş kullanılır. RevenueCat, Apple ve Google Play abonelik durumunu ve mağaza satın alımlarını işler. PostHog, tüm metin, giriş alanı ve görseller cihazda maskelenmiş olarak ürün analitiği ve oturum kayıtları sağlar. Google AdMob uygun ücretsiz plan kullanıcılarına reklam sunar. İsteğe bağlı Google ML Kit belge tanıma işlemi cihazda çalışır.'],
           ['4. Verileri Kullanma Amacımız', 'Verileri rezervasyon, misafir, oda, ödeme, finans kayıtları, raporlar ve abonelik özelliklerini çalıştırmak için kullanırız. Kişisel verilerinizi satmayız.'],
           ['5. Veri Güvenliği', 'Verilerin yetkisiz erişim, kayıp, değişiklik veya ifşaya karşı korunmasına yardımcı olmak için makul teknik ve organizasyonel önlemler kullanırız.'],
           ['6. Haklarınız', 'Gerektiğinde uygulama içinden reklam izinlerinizi görüntüleyebilir veya değiştirebilirsiniz. Verilerinize erişim, düzeltme veya silme talep edebilirsiniz. Bulutla senkronize edilen veriler için BoutiFlow içinde Ayarlar > Yasal & Destek > Hesabı Sil bölümünden talep başlatabilirsiniz. Yalnızca cihazda tutulan veriler uygulamayı silerek veya yerel uygulama verilerini temizleyerek kaldırılabilir.'],
@@ -99,11 +99,11 @@
       de: {
         title: 'Datenschutzerklärung - BoutiFlow',
         heading: 'Datenschutzerklärung',
-        updated: 'Zuletzt aktualisiert: Mai 2026',
+        updated: 'Zuletzt aktualisiert: Dezember 2026',
         sections: [
           ['1. Einführung', 'BoutiFlow respektiert Ihre Privatsphäre. Diese Erklärung beschreibt, wie wir Daten bei der Nutzung unserer mobilen App verarbeiten.'],
           ['2. Erhobene Daten', 'BoutiFlow ist eine Offline-First-App für Hotelverwaltung. Die eingegebenen Daten können Konto, Hotelprofil, Zimmer, Reservierungen, Gästedaten, Ausweis- oder Passnummern, Zahlungen, Einnahmen/Ausgaben und Einstellungen enthalten. Bei berechtigten Nutzern des Gratisplans können Werbedienste abhängig von Einwilligung und Plattformeinstellungen Gerätekennungen, IP-Adresse, Diagnosen und Anzeigeninteraktionen verarbeiten.'],
-          ['3. Dienstleister', 'Supabase stellt Authentifizierung und optionalen Cloud-Sync bereit. RevenueCat und Apple verarbeiten Abonnementstatus und App-Store-Käufe. Google AdMob liefert Werbung für berechtigte Nutzer des Gratisplans. Die optionale Dokumenterkennung mit Google ML Kit erfolgt auf dem Gerät.'],
+          ['3. Dienstleister', 'Supabase stellt Authentifizierung und optionalen Cloud-Sync bereit. Für die Anmeldung werden „Mit Apple anmelden“ und Google Sign-In genutzt. RevenueCat, Apple und Google Play verarbeiten Abonnementstatus und Store-Käufe. PostHog liefert Produktanalysen und Sitzungsaufzeichnungen, bei denen alle Texte, Eingaben und Bilder auf dem Gerät maskiert werden. Google AdMob liefert Werbung für berechtigte Nutzer des Gratisplans. Die optionale Dokumenterkennung mit Google ML Kit erfolgt auf dem Gerät.'],
           ['4. Nutzung der Daten', 'Wir verwenden Daten zur Bereitstellung von Reservierungen, Gästen, Zimmern, Zahlungen, Finanzaufzeichnungen, Berichten und Abonnements. Wir verkaufen Ihre personenbezogenen Daten nicht.'],
           ['5. Datensicherheit', 'Wir setzen angemessene technische und organisatorische Schutzmaßnahmen gegen unbefugten Zugriff, Verlust, Änderung oder Offenlegung ein.'],
           ['6. Ihre Rechte', 'Sie können Ihre Werbeeinwilligung in der App prüfen oder ändern, wenn Datenschutzoptionen erforderlich sind. Sie können Zugriff, Berichtigung oder Löschung verlangen. Für Cloud-Daten öffnen Sie BoutiFlow und gehen zu Einstellungen > Rechtliches & Hilfe > Konto löschen. Lokale Daten können durch Löschen der App entfernt werden.'],
@@ -113,11 +113,11 @@
       ru: {
         title: 'Политика конфиденциальности - BoutiFlow',
         heading: 'Политика конфиденциальности',
-        updated: 'Обновлено: май 2026',
+        updated: 'Обновлено: декабрь 2026',
         sections: [
           ['1. Введение', 'BoutiFlow уважает вашу конфиденциальность. Эта политика объясняет, как мы обрабатываем данные при использовании мобильного приложения.'],
           ['2. Какие данные мы собираем', 'BoutiFlow работает по принципу offline-first. Данные могут включать учетную запись, объект, номера, бронирования, сведения о гостях, документы, платежи, доходы/расходы и настройки. Для пользователей бесплатного плана рекламные сервисы могут обрабатывать идентификаторы устройства, IP-адрес, диагностику и взаимодействия с рекламой с учетом согласия и настроек платформы.'],
-          ['3. Поставщики услуг', 'Supabase обеспечивает аутентификацию и облачную синхронизацию. RevenueCat и Apple обрабатывают подписки и покупки App Store. Google AdMob показывает рекламу пользователям бесплатного плана. Распознавание документов Google ML Kit выполняется на устройстве.'],
+          ['3. Поставщики услуг', 'Supabase обеспечивает аутентификацию и облачную синхронизацию. Для входа используются «Вход с Apple» и вход через Google. RevenueCat, Apple и Google Play обрабатывают подписки и покупки в магазинах. PostHog предоставляет продуктовую аналитику и записи сессий, в которых весь текст, поля ввода и изображения маскируются на устройстве. Google AdMob показывает рекламу пользователям бесплатного плана. Распознавание документов Google ML Kit выполняется на устройстве.'],
           ['4. Как мы используем данные', 'Мы используем данные для работы функций бронирования, гостей, номеров, платежей, финансов, отчетов и подписок. Мы не продаем персональные данные.'],
           ['5. Безопасность данных', 'Мы применяем разумные технические и организационные меры для защиты данных от несанкционированного доступа, потери, изменения или раскрытия.'],
           ['6. Ваши права', 'При необходимости вы можете просмотреть или изменить согласие на рекламу в приложении. Вы можете запросить доступ, исправление или удаление данных. Для облачных данных откройте BoutiFlow и перейдите в Настройки > Правовая информация > Удалить аккаунт. Локальные данные удаляются вместе с приложением.'],
@@ -127,11 +127,11 @@
       fr: {
         title: 'Politique de confidentialité - BoutiFlow',
         heading: 'Politique de confidentialité',
-        updated: 'Dernière mise à jour : mai 2026',
+        updated: 'Dernière mise à jour : décembre 2026',
         sections: [
           ['1. Introduction', 'BoutiFlow respecte votre vie privée. Cette politique explique comment nous traitons les données lorsque vous utilisez notre application mobile.'],
           ['2. Données collectées', 'BoutiFlow est une application offline-first. Les données peuvent inclure compte, établissement, chambres, réservations, clients, documents, paiements, revenus/dépenses et préférences. Pour les utilisateurs éligibles du plan gratuit, les services publicitaires peuvent traiter identifiants d’appareil, adresse IP, diagnostics et interactions publicitaires selon le consentement et les réglages de la plateforme.'],
-          ['3. Prestataires', 'Supabase fournit l’authentification et la synchronisation cloud facultative. RevenueCat et Apple traitent les abonnements et achats App Store. Google AdMob fournit la publicité aux utilisateurs éligibles du plan gratuit. La reconnaissance de documents Google ML Kit s’exécute sur l’appareil.'],
+          ['3. Prestataires', 'Supabase fournit l’authentification et la synchronisation cloud facultative. La connexion utilise « Se connecter avec Apple » et Google Sign-In. RevenueCat, Apple et Google Play traitent les abonnements et achats en boutique. PostHog fournit des analyses produit et des enregistrements de session dont les textes, champs et images sont masqués sur l’appareil. Google AdMob fournit la publicité aux utilisateurs éligibles du plan gratuit. La reconnaissance de documents Google ML Kit s’exécute sur l’appareil.'],
           ['4. Utilisation des données', 'Nous utilisons vos données pour gérer réservations, clients, chambres, paiements, finances, rapports et abonnements. Nous ne vendons pas vos données personnelles.'],
           ['5. Sécurité', 'Nous appliquons des mesures techniques et organisationnelles raisonnables pour protéger les données contre l’accès non autorisé, la perte, la modification ou la divulgation.'],
           ['6. Vos droits', 'Vous pouvez consulter ou modifier votre consentement publicitaire dans l’app lorsque les options de confidentialité sont requises. Vous pouvez demander l’accès, la correction ou la suppression de vos données. Pour les données cloud, ouvrez BoutiFlow puis Paramètres > Légal & Support > Supprimer le compte.'],
@@ -141,11 +141,11 @@
       es: {
         title: 'Política de privacidad - BoutiFlow',
         heading: 'Política de privacidad',
-        updated: 'Última actualización: mayo de 2026',
+        updated: 'Última actualización: diciembre de 2026',
         sections: [
           ['1. Introducción', 'BoutiFlow respeta tu privacidad. Esta política explica cómo tratamos los datos cuando usas nuestra aplicación móvil.'],
           ['2. Datos que recopilamos', 'BoutiFlow es una app offline-first. Los datos pueden incluir cuenta, alojamiento, habitaciones, reservas, huéspedes, documentos, pagos, ingresos/gastos y preferencias. Para usuarios elegibles del plan gratuito, los servicios publicitarios pueden tratar identificadores del dispositivo, dirección IP, diagnósticos e interacciones con anuncios según el consentimiento y los ajustes de la plataforma.'],
-          ['3. Proveedores', 'Supabase proporciona autenticación y sincronización opcional. RevenueCat y Apple procesan suscripciones y compras de App Store. Google AdMob muestra publicidad a usuarios elegibles del plan gratuito. El reconocimiento de documentos de Google ML Kit se ejecuta en el dispositivo.'],
+          ['3. Proveedores', 'Supabase proporciona autenticación y sincronización opcional. El inicio de sesión usa «Iniciar sesión con Apple» y Google Sign-In. RevenueCat, Apple y Google Play procesan suscripciones y compras en la tienda. PostHog ofrece analítica de producto y grabaciones de sesión con todo el texto, campos e imágenes enmascarados en el dispositivo. Google AdMob muestra publicidad a usuarios elegibles del plan gratuito. El reconocimiento de documentos de Google ML Kit se ejecuta en el dispositivo.'],
           ['4. Uso de datos', 'Usamos los datos para gestionar reservas, huéspedes, habitaciones, pagos, finanzas, informes y suscripciones. No vendemos tus datos personales.'],
           ['5. Seguridad', 'Aplicamos medidas técnicas y organizativas razonables para proteger los datos frente a acceso no autorizado, pérdida, alteración o divulgación.'],
           ['6. Tus derechos', 'Puedes revisar o cambiar el consentimiento publicitario en la app cuando se requieran opciones de privacidad. Puedes solicitar acceso, corrección o eliminación de tus datos. Para datos sincronizados, abre BoutiFlow y ve a Ajustes > Legal y Soporte > Eliminar cuenta. Los datos locales se eliminan al borrar la app.'],
