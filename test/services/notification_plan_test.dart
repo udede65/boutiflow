@@ -24,6 +24,7 @@ void main() {
       dailyBookingNotificationsEnabled: true,
       backupRemindersEnabled: false,
       lastBackupAt: null,
+      isPremium: false,
     );
 
     expect(plan.cancelExisting, isTrue);
@@ -37,22 +38,35 @@ void main() {
     expect(plan.requests[2].body, 'Bugünkü plan: 0 giriş, 1 çıkış');
   });
 
-  test('backup reminders are scheduled weekly at 09:15', () {
-    final requests = buildWeeklyBackupReminderRequests(
+  test('backup reminders are scheduled weekly at 09:15 for Free and Premium users', () {
+    final freeRequests = buildWeeklyBackupReminderRequests(
       now: DateTime(2026, 5, 18, 10),
       languageCode: 'en',
       enabled: true,
       lastBackupAt: DateTime(2026, 5, 10, 9),
+      isPremium: false,
     );
 
     expect(
-      requests.map((request) => request.scheduledAt),
+      freeRequests.map((request) => request.scheduledAt),
       [
         DateTime(2026, 5, 24, 9, 15),
         DateTime(2026, 5, 31, 9, 15),
       ],
     );
-    expect(requests.first.title, 'Backup reminder');
+    expect(freeRequests.first.title, 'Did you back up your data?');
+    expect(freeRequests.first.body, contains('finance data will be permanently lost'));
+
+    final premiumRequests = buildWeeklyBackupReminderRequests(
+      now: DateTime(2026, 5, 18, 10),
+      languageCode: 'en',
+      enabled: true,
+      lastBackupAt: DateTime(2026, 5, 10, 9),
+      isPremium: true,
+    );
+
+    expect(premiumRequests.first.title, 'Backup Reminder');
+    expect(premiumRequests.first.body, contains('automatically backed up to our cloud'));
   });
 
   test('backup reminders keep the same weekly day when plan refreshes daily',
@@ -62,12 +76,14 @@ void main() {
       languageCode: 'en',
       enabled: true,
       lastBackupAt: null,
+      isPremium: false,
     );
     final tuesdayRequests = buildWeeklyBackupReminderRequests(
       now: DateTime(2026, 5, 19, 10),
       languageCode: 'en',
       enabled: true,
       lastBackupAt: null,
+      isPremium: false,
     );
 
     expect(mondayRequests.first.scheduledAt, DateTime(2026, 5, 25, 9, 15));

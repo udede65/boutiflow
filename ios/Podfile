@@ -1,5 +1,5 @@
 # Uncomment this line to define a global platform for your project
-platform :ios, '13.0'
+platform :ios, '15.5'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
@@ -37,10 +37,47 @@ target 'Runner' do
 end
 
 post_install do |installer|
+  # Patch RevenueCat PaywallColor.swift compiler error for newer Swift/Xcode versions
+  paywall_color_path = File.join(File.dirname(__FILE__), 'Pods', 'RevenueCat', 'Sources', 'Paywalls', 'PaywallColor.swift')
+  if File.exist?(paywall_color_path)
+    begin
+      content = File.read(paywall_color_path)
+      content = content.gsub("\r\n", "\n")
+      
+      if content.include?("private init(stringRepresentation: String, underlyingColor:")
+        File.chmod(0644, paywall_color_path)
+        
+        # 1. Match and remove the initializer from the private extension
+        init_pattern = /\/\/\/\s*"Designated"\s*initializer\s*\n\s*private\s*init\s*\(\s*stringRepresentation\s*:\s*String\s*,\s*underlyingColor\s*:\s*\(\s*any\s*Sendable\s*\)\s*\?\s*\)\s*\{\s*\n\s*self\s*\.\s*stringRepresentation\s*=\s*stringRepresentation\s*\n\s*self\s*\.\s*_underlyingColor\s*=\s*underlyingColor\s*\n\s*\}/
+        
+        if content =~ init_pattern
+          content = content.sub(init_pattern, "")
+          
+          # 2. Insert it into the main struct definition
+          struct_pattern = /fileprivate\s*var\s*_underlyingColor\s*:\s*\(\s*any\s*Sendable\s*\)\s*\?/
+          if content =~ struct_pattern
+            content = content.sub(struct_pattern) { |match|
+              "#{match}\n\n    /// \"Designated\" initializer\n    private init(stringRepresentation: String, underlyingColor: (any Sendable)?) {\n        self.stringRepresentation = stringRepresentation\n        self._underlyingColor = underlyingColor\n    }"
+            }
+            File.write(paywall_color_path, content)
+            puts "Successfully patched RevenueCat PaywallColor.swift compiler issue!"
+          else
+            puts "Warning: Could not find _underlyingColor declaration in PaywallColor.swift"
+          end
+        else
+          puts "Warning: Could not find designated initializer pattern in PaywallColor.swift"
+        end
+      end
+    rescue => e
+      puts "Warning: Failed to patch RevenueCat: #{e}"
+    end
+  end
+
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
     target.build_configurations.each do |config|
-      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '13.0'
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.5'
+      config.build_settings['ENABLE_USER_SCRIPT_SANDBOXING'] = 'NO'
     end
   end
 end

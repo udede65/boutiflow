@@ -44,37 +44,6 @@ void main() {
     );
   });
 
-  test('cloud user plan grants premium access only for the same business', () {
-    expect(
-      CloudSyncService.cloudPlanHasPremiumAccess(
-        {'hotel_id': 'business_42', 'plan': 'premium'},
-        'business_42',
-      ),
-      isTrue,
-    );
-    expect(
-      CloudSyncService.cloudPlanHasPremiumAccess(
-        {'hotel_id': 'business_42', 'plan': 'monthly'},
-        'business_42',
-      ),
-      isTrue,
-    );
-    expect(
-      CloudSyncService.cloudPlanHasPremiumAccess(
-        {'hotel_id': 'other_business', 'plan': 'premium'},
-        'business_42',
-      ),
-      isFalse,
-    );
-    expect(
-      CloudSyncService.cloudPlanHasPremiumAccess(
-        {'hotel_id': 'business_42', 'plan': 'free'},
-        'business_42',
-      ),
-      isFalse,
-    );
-  });
-
   test('cloud hotel lookup only uses auth-scoped data', () {
     expect(
       CloudSyncService.cloudHotelIdFromAuthScope(

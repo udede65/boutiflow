@@ -1,19 +1,40 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 
 class OccupancyChart extends StatelessWidget {
-  const OccupancyChart({super.key, required this.data});
+  const OccupancyChart({
+    super.key,
+    required this.data,
+    this.endDate,
+    this.locale,
+    this.labelColor = const Color(0xff68737d),
+    this.gridColor = Colors.white10,
+    this.emptyLabel = 'No data available',
+    this.emptyLabelColor = Colors.white54,
+  });
 
+  /// Daily occupancy percentages; the last value belongs to [endDate].
   final List<double> data;
+
+  /// Date of the last data point (defaults to today).
+  final DateTime? endDate;
+
+  /// Locale used for weekday labels (defaults to English).
+  final String? locale;
+  final Color labelColor;
+  final Color gridColor;
+  final String emptyLabel;
+  final Color emptyLabelColor;
 
   @override
   Widget build(BuildContext context) {
     if (data.isEmpty || data.every((e) => e == 0)) {
        return Center(
         child: Text(
-          'No data available',
-          style: GoogleFonts.inter(color: Colors.white54),
+          emptyLabel,
+          style: GoogleFonts.inter(color: emptyLabelColor),
         ),
       );
     }
@@ -42,14 +63,14 @@ class OccupancyChart extends StatelessWidget {
         horizontalInterval: 20,
         verticalInterval: 1,
         getDrawingHorizontalLine: (value) {
-          return const FlLine(
-            color: Colors.white10,
+          return FlLine(
+            color: gridColor,
             strokeWidth: 1,
           );
         },
         getDrawingVerticalLine: (value) {
-          return const FlLine(
-            color: Colors.white10,
+          return FlLine(
+            color: gridColor,
             strokeWidth: 1,
           );
         },
@@ -84,7 +105,7 @@ class OccupancyChart extends StatelessWidget {
         border: Border.all(color: const Color(0xff37434d)),
       ),
       minX: 0,
-      maxX: 6,
+      maxX: (data.length - 1).clamp(1, 1000).toDouble(),
       minY: 0,
       maxY: 100,
       lineBarsData: [
@@ -119,17 +140,23 @@ class OccupancyChart extends StatelessWidget {
   }
 
   Widget bottomTitleWidgets(double value, TitleMeta meta) {
-    const style = TextStyle(
-      color: Color(0xff68737d),
+    final style = TextStyle(
+      color: labelColor,
       fontWeight: FontWeight.bold,
       fontSize: 12,
     );
-    
-    // Calculate day label (e.g., Mon, Tue)
-    // Assuming data ends today.
-    final now = DateTime.now();
-    final date = now.subtract(Duration(days: 6 - value.toInt()));
-    final dayName = _getDayName(date.weekday);
+
+    final end = endDate ?? DateTime.now();
+    final offset = data.length - 1 - value.toInt();
+    final date = DateTime(end.year, end.month, end.day - offset);
+    var dayName = _getDayName(date.weekday);
+    if (locale != null) {
+      try {
+        dayName = DateFormat.E(locale).format(date);
+      } catch (_) {
+        // Locale data not initialized: keep the English short name.
+      }
+    }
 
     return SideTitleWidget(
       meta: meta,
@@ -138,21 +165,13 @@ class OccupancyChart extends StatelessWidget {
   }
 
   String _getDayName(int weekday) {
-    switch (weekday) {
-      case 1: return 'Mon';
-      case 2: return 'Tue';
-      case 3: return 'Wed';
-      case 4: return 'Thu';
-      case 5: return 'Fri';
-      case 6: return 'Sat';
-      case 7: return 'Sun';
-      default: return '';
-    }
+    const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return weekday >= 1 && weekday <= 7 ? names[weekday - 1] : '';
   }
 
   Widget leftTitleWidgets(double value, TitleMeta meta) {
-    const style = TextStyle(
-      color: Color(0xff67727d),
+    final style = TextStyle(
+      color: labelColor,
       fontWeight: FontWeight.bold,
       fontSize: 12,
     );

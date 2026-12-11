@@ -1,9 +1,13 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
     as fln;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz;
+import '../core/localization/language_preferences.dart';
+import '../core/localization/app_localizations.dart';
 import '../core/models/entities.dart';
 import 'notification_plan.dart';
+import '../features/finance/finance_calculations.dart';
 
 class NotificationService {
   final fln.FlutterLocalNotificationsPlugin _notificationsPlugin =
@@ -47,10 +51,38 @@ class NotificationService {
         ?.requestNotificationsPermission();
   }
 
-  Future<void> scheduleBookingNotifications(Booking booking) async {
-    if (booking.status == BookingStatus.cancelled) {
-      await cancelNotificationsForBooking(booking.id);
-      return;
+  Future<void> scheduleBookingNotifications(
+    Booking booking, {
+    List<Payment> payments = const [],
+  }) async {
+    await cancelNotificationsForBooking(booking.id);
+    if (booking.status == BookingStatus.cancelled) return;
+
+    final langCode = await LanguagePreferences.loadSelectedLanguage() ?? 'en';
+    final l10n = AppLocalizations(Locale(langCode));
+
+    final now = DateTime.now();
+    final hold = booking.holdUntil;
+    if (booking.status == BookingStatus.reserved &&
+        hold != null &&
+        hold.isAfter(now)) {
+      await _scheduleNotification(
+        id: _deadlineId(booking.id, 0),
+        title: l10n.t('holdExpired'),
+        body: booking.room.name,
+        scheduledDate: hold,
+      );
+    }
+    final due = booking.paymentDueAt;
+    if (due != null &&
+        due.isAfter(now) &&
+        outstandingBookingBalance(booking, payments) > 0) {
+      await _scheduleNotification(
+        id: _deadlineId(booking.id, 1),
+        title: l10n.t('paymentDueReminder'),
+        body: booking.room.name,
+        scheduledDate: due,
+      );
     }
 
     // Check-in Reminder (Day of check-in at 09:00 AM)
@@ -63,11 +95,13 @@ class NotificationService {
       0,
     );
 
-    if (checkInDate.isAfter(DateTime.now())) {
+    if (booking.status == BookingStatus.reserved &&
+        booking.holdUntil == null &&
+        checkInDate.isAfter(now)) {
       await _scheduleNotification(
         id: booking.id.hashCode,
-        title: 'Check-in Today: ${booking.guest.name}',
-        body: 'Room: ${booking.room.name}',
+        title: l10n.tf('checkInReminderTitle', {'guest': booking.guest.name}),
+        body: l10n.tf('checkInReminderBody', {'room': booking.room.name}),
         scheduledDate: checkInDate,
       );
     }
@@ -82,11 +116,13 @@ class NotificationService {
       0,
     );
 
-    if (checkOutDate.isAfter(DateTime.now())) {
+    if (booking.status != BookingStatus.checkedOut &&
+        booking.holdUntil == null &&
+        checkOutDate.isAfter(now)) {
       await _scheduleNotification(
         id: booking.id.hashCode + 1,
-        title: 'Check-out Today: ${booking.guest.name}',
-        body: 'Room: ${booking.room.name}. Please verify payment.',
+        title: l10n.tf('checkOutReminderTitle', {'guest': booking.guest.name}),
+        body: l10n.tf('checkOutReminderBody', {'room': booking.room.name}),
         scheduledDate: checkOutDate,
       );
     }
@@ -95,6 +131,16 @@ class NotificationService {
   Future<void> cancelNotificationsForBooking(String bookingId) async {
     await _notificationsPlugin.cancel(bookingId.hashCode);
     await _notificationsPlugin.cancel(bookingId.hashCode + 1);
+    await _notificationsPlugin.cancel(_deadlineId(bookingId, 0));
+    await _notificationsPlugin.cancel(_deadlineId(bookingId, 1));
+  }
+
+  int _deadlineId(String bookingId, int offset) {
+    var hash = 0;
+    for (final unit in bookingId.codeUnits) {
+      hash = (hash * 31 + unit) & 0x1fffffff;
+    }
+    return 0x40000000 + (hash << 1) + offset;
   }
 
   Future<void> refreshScheduledNotifications(
@@ -140,7 +186,9 @@ class NotificationService {
         ),
         iOS: fln.DarwinNotificationDetails(),
       ),
-      androidScheduleMode: fln.AndroidScheduleMode.exactAllowWhileIdle,
+      // Inexact: exact alarms need a special permission that Android 14+ denies
+      // by default, which makes zonedSchedule throw. Has no effect on iOS.
+      androidScheduleMode: fln.AndroidScheduleMode.inexactAllowWhileIdle,
     );
   }
 }

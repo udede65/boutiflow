@@ -22,6 +22,7 @@ class RoomTypesPage extends ConsumerWidget {
       appBar: AppBar(
         backgroundColor: NeoBrutalistTheme.cream,
         foregroundColor: NeoBrutalistTheme.black,
+        iconTheme: const IconThemeData(color: NeoBrutalistTheme.black),
         elevation: 0,
         title: Text(l10n.upper('roomTypesPageTitle'),
             style: NeoBrutalistTheme.titleLarge),
@@ -84,8 +85,19 @@ class RoomTypesPage extends ConsumerWidget {
                       children: [
                         Container(
                           padding: const EdgeInsets.all(12),
-                          decoration: NeoBrutalistTheme.cardDecoration(
-                              NeoBrutalistTheme.purple),
+                          decoration: BoxDecoration(
+                            color: NeoBrutalistTheme.purple,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                                color: NeoBrutalistTheme.black, width: 2),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: NeoBrutalistTheme.black,
+                                offset: Offset(2, 2),
+                                blurRadius: 0,
+                              ),
+                            ],
+                          ),
                           child: const Icon(Icons.bedroom_parent_outlined,
                               color: NeoBrutalistTheme.white),
                         ),
@@ -119,6 +131,13 @@ class RoomTypesPage extends ConsumerWidget {
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(
                                     color: NeoBrutalistTheme.black, width: 2),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: NeoBrutalistTheme.black,
+                                    offset: Offset(2, 2),
+                                    blurRadius: 0,
+                                  ),
+                                ],
                               ),
                               child: Text(
                                 '${type.price.toStringAsFixed(0)} $currencySymbol',
@@ -133,10 +152,20 @@ class RoomTypesPage extends ConsumerWidget {
                                   onTap: () =>
                                       _showTypeDialog(context, ref, type),
                                   child: Container(
-                                    padding: const EdgeInsets.all(6),
+                                    padding: const EdgeInsets.all(8),
                                     decoration: BoxDecoration(
                                       color: NeoBrutalistTheme.blue,
-                                      borderRadius: BorderRadius.circular(6),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                          color: NeoBrutalistTheme.black,
+                                          width: 2),
+                                      boxShadow: const [
+                                        BoxShadow(
+                                          color: NeoBrutalistTheme.black,
+                                          offset: Offset(2, 2),
+                                          blurRadius: 0,
+                                        ),
+                                      ],
                                     ),
                                     child: const Icon(Icons.edit_rounded,
                                         color: NeoBrutalistTheme.white,
@@ -148,10 +177,20 @@ class RoomTypesPage extends ConsumerWidget {
                                   onTap: () =>
                                       _confirmDelete(context, ref, type),
                                   child: Container(
-                                    padding: const EdgeInsets.all(6),
+                                    padding: const EdgeInsets.all(8),
                                     decoration: BoxDecoration(
                                       color: NeoBrutalistTheme.red,
-                                      borderRadius: BorderRadius.circular(6),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                          color: NeoBrutalistTheme.black,
+                                          width: 2),
+                                      boxShadow: const [
+                                        BoxShadow(
+                                          color: NeoBrutalistTheme.black,
+                                          offset: Offset(2, 2),
+                                          blurRadius: 0,
+                                        ),
+                                      ],
                                     ),
                                     child: const Icon(Icons.delete_rounded,
                                         color: NeoBrutalistTheme.white,
@@ -207,14 +246,21 @@ class RoomTypesPage extends ConsumerWidget {
               controller: nameController,
               style: NeoBrutalistTheme.bodyLarge,
               decoration: _neoInputDecoration(
-                  l10n.t('typeName'), l10n.t('typeNameHint')),
+                l10n.t('typeName'),
+                l10n.t('typeNameHint'),
+                Icons.bedroom_parent_outlined,
+              ),
             ),
             const SizedBox(height: 16),
             TextField(
               controller: priceController,
               keyboardType: TextInputType.number,
               style: NeoBrutalistTheme.bodyLarge,
-              decoration: _neoInputDecoration(l10n.t('defaultPrice'), '0'),
+              decoration: _neoInputDecoration(
+                l10n.t('defaultPrice'),
+                '0',
+                Icons.payments_outlined,
+              ),
             ),
             const SizedBox(height: 16),
             TextField(
@@ -223,6 +269,7 @@ class RoomTypesPage extends ConsumerWidget {
               decoration: _neoInputDecoration(
                 l10n.t('description'),
                 l10n.t('optional'),
+                Icons.description_outlined,
               ),
             ),
           ],
@@ -277,13 +324,24 @@ class RoomTypesPage extends ConsumerWidget {
               }
             },
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-              decoration:
-                  NeoBrutalistTheme.cardDecoration(NeoBrutalistTheme.green),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              decoration: BoxDecoration(
+                color: NeoBrutalistTheme.green,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: NeoBrutalistTheme.black, width: 2.5),
+                boxShadow: const [
+                  BoxShadow(
+                    color: NeoBrutalistTheme.black,
+                    offset: Offset(3, 3),
+                    blurRadius: 0,
+                  ),
+                ],
+              ),
               child: Text(
                 l10n.upper('save'),
                 style: NeoBrutalistTheme.labelLarge.copyWith(
                   color: NeoBrutalistTheme.white,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
@@ -343,13 +401,24 @@ class RoomTypesPage extends ConsumerWidget {
               }
             },
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-              decoration:
-                  NeoBrutalistTheme.cardDecoration(NeoBrutalistTheme.red),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              decoration: BoxDecoration(
+                color: NeoBrutalistTheme.red,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: NeoBrutalistTheme.black, width: 2.5),
+                boxShadow: const [
+                  BoxShadow(
+                    color: NeoBrutalistTheme.black,
+                    offset: Offset(3, 3),
+                    blurRadius: 0,
+                  ),
+                ],
+              ),
               child: Text(
                 l10n.upper('delete'),
                 style: NeoBrutalistTheme.labelLarge.copyWith(
                   color: NeoBrutalistTheme.white,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
@@ -359,24 +428,30 @@ class RoomTypesPage extends ConsumerWidget {
     );
   }
 
-  InputDecoration _neoInputDecoration(String label, String hint) {
+  InputDecoration _neoInputDecoration(String label, String hint, IconData icon) {
     return InputDecoration(
       labelText: label,
       hintText: hint,
-      labelStyle: NeoBrutalistTheme.bodyMedium,
+      prefixIcon: Icon(icon, color: NeoBrutalistTheme.black, size: 20),
+      labelStyle: NeoBrutalistTheme.bodyMedium.copyWith(
+        color: NeoBrutalistTheme.black,
+        fontWeight: FontWeight.bold,
+      ),
+      hintStyle: NeoBrutalistTheme.bodyMedium.copyWith(color: NeoBrutalistTheme.grey),
       filled: true,
       fillColor: NeoBrutalistTheme.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: NeoBrutalistTheme.black, width: 2),
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: NeoBrutalistTheme.black, width: 2.5),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: NeoBrutalistTheme.black, width: 2),
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: NeoBrutalistTheme.black, width: 2.5),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: NeoBrutalistTheme.blue, width: 3),
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: NeoBrutalistTheme.blue, width: 3.5),
       ),
     );
   }

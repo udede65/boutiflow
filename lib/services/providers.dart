@@ -7,6 +7,7 @@ import 'supabase_auth_service.dart';
 import '../providers/database_provider.dart';
 import '../core/models/entities.dart' as entities;
 import '../state/app_state.dart';
+import '../features/finance/finance_calculations.dart';
 
 final boutiFlowServiceProvider = Provider<BoutiFlowService>((ref) {
   final db = ref.watch(databaseProvider);
@@ -32,7 +33,7 @@ final roomTypesProvider = FutureProvider<List<entities.RoomType>>((ref) async {
   return service.fetchRoomTypes();
 });
 
-final reportsProvider = FutureProvider<entities.ReportSummary>((ref) async {
+final reportsProvider = FutureProvider.family<entities.ReportSummary, FinanceDateRange>((ref, range) async {
   final user = ref.watch(appStateProvider).user;
   if (user == null) {
     return entities.ReportSummary(
@@ -43,10 +44,21 @@ final reportsProvider = FutureProvider<entities.ReportSummary>((ref) async {
       monthlyRevenue: {},
       bookingSources: {},
       revenueByRoomType: {},
+      averageLengthOfStay: 0.0,
+      adr: 0.0,
+      revPar: 0.0,
+      repeatGuestRatio: 0.0,
+      channelRevenue: {},
+      roomServiceTotal: 0.0,
+      topSellingItems: {},
+      housekeepingStatusCounts: {},
+      messagesSentCount: 0,
+      distanceTraveledTotal: 0.0,
+      fuelLevelReturnDistribution: {},
     );
   }
   final service = ref.watch(boutiFlowServiceProvider);
-  return service.fetchReports(user.hotelId);
+  return service.fetchReports(user.hotelId, range: range);
 });
 
 final bookingChannelsProvider = FutureProvider<List<entities.BookingChannel>>((ref) async {

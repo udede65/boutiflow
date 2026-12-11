@@ -45,7 +45,7 @@ Future<List<BookingModel>> todayCheckOuts(Ref ref) async {
 }
 
 /// Booking controller for mutations
-@riverpod
+@Riverpod(keepAlive: true)
 class BookingController extends _$BookingController {
   @override
   FutureOr<void> build() {
@@ -71,20 +71,22 @@ class BookingController extends _$BookingController {
       userId: userId,
       roomId: roomId,
       guestId: guestId,
-      checkIn: checkIn.toUtc(),
-      checkOut: checkOut.toUtc(),
+      checkIn: checkIn,
+      checkOut: checkOut,
       totalPrice: totalPrice,
       source: source,
     );
 
-    final newBooking = await ref.read(bookingRepositoryProvider).addBooking(booking);
+    final newBooking =
+        await ref.read(bookingRepositoryProvider).addBooking(booking);
     _invalidateAll();
     return newBooking;
   }
 
   /// Update a booking
   Future<BookingModel> updateBooking(BookingModel booking) async {
-    final updatedBooking = await ref.read(bookingRepositoryProvider).updateBooking(booking);
+    final updatedBooking =
+        await ref.read(bookingRepositoryProvider).updateBooking(booking);
     _invalidateAll();
     ref.invalidate(bookingByIdProvider(booking.id));
     return updatedBooking;

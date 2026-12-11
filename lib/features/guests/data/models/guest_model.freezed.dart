@@ -29,6 +29,9 @@ mixin _$GuestModel {
   bool get isBlacklisted;
   String? get email;
   String? get notes;
+  @JsonKey(name: 'birth_date')
+  DateTime? get birthDate;
+  String? get gender;
   @JsonKey(name: 'created_at')
   DateTime? get createdAt;
   @JsonKey(name: 'updated_at')
@@ -61,6 +64,9 @@ mixin _$GuestModel {
                 other.isBlacklisted == isBlacklisted) &&
             (identical(other.email, email) || other.email == email) &&
             (identical(other.notes, notes) || other.notes == notes) &&
+            (identical(other.birthDate, birthDate) ||
+                other.birthDate == birthDate) &&
+            (identical(other.gender, gender) || other.gender == gender) &&
             (identical(other.createdAt, createdAt) ||
                 other.createdAt == createdAt) &&
             (identical(other.updatedAt, updatedAt) ||
@@ -80,12 +86,14 @@ mixin _$GuestModel {
       isBlacklisted,
       email,
       notes,
+      birthDate,
+      gender,
       createdAt,
       updatedAt);
 
   @override
   String toString() {
-    return 'GuestModel(id: $id, userId: $userId, fullName: $fullName, phone: $phone, nationalId: $nationalId, nationality: $nationality, languageCode: $languageCode, isBlacklisted: $isBlacklisted, email: $email, notes: $notes, createdAt: $createdAt, updatedAt: $updatedAt)';
+    return 'GuestModel(id: $id, userId: $userId, fullName: $fullName, phone: $phone, nationalId: $nationalId, nationality: $nationality, languageCode: $languageCode, isBlacklisted: $isBlacklisted, email: $email, notes: $notes, birthDate: $birthDate, gender: $gender, createdAt: $createdAt, updatedAt: $updatedAt)';
   }
 }
 
@@ -106,6 +114,8 @@ abstract mixin class $GuestModelCopyWith<$Res> {
       @JsonKey(name: 'is_blacklisted') bool isBlacklisted,
       String? email,
       String? notes,
+      @JsonKey(name: 'birth_date') DateTime? birthDate,
+      String? gender,
       @JsonKey(name: 'created_at') DateTime? createdAt,
       @JsonKey(name: 'updated_at') DateTime? updatedAt});
 }
@@ -132,6 +142,8 @@ class _$GuestModelCopyWithImpl<$Res> implements $GuestModelCopyWith<$Res> {
     Object? isBlacklisted = null,
     Object? email = freezed,
     Object? notes = freezed,
+    Object? birthDate = freezed,
+    Object? gender = freezed,
     Object? createdAt = freezed,
     Object? updatedAt = freezed,
   }) {
@@ -175,6 +187,14 @@ class _$GuestModelCopyWithImpl<$Res> implements $GuestModelCopyWith<$Res> {
       notes: freezed == notes
           ? _self.notes
           : notes // ignore: cast_nullable_to_non_nullable
+              as String?,
+      birthDate: freezed == birthDate
+          ? _self.birthDate
+          : birthDate // ignore: cast_nullable_to_non_nullable
+              as DateTime?,
+      gender: freezed == gender
+          ? _self.gender
+          : gender // ignore: cast_nullable_to_non_nullable
               as String?,
       createdAt: freezed == createdAt
           ? _self.createdAt
@@ -292,6 +312,8 @@ extension GuestModelPatterns on GuestModel {
             @JsonKey(name: 'is_blacklisted') bool isBlacklisted,
             String? email,
             String? notes,
+            @JsonKey(name: 'birth_date') DateTime? birthDate,
+            String? gender,
             @JsonKey(name: 'created_at') DateTime? createdAt,
             @JsonKey(name: 'updated_at') DateTime? updatedAt)?
         $default, {
@@ -311,6 +333,8 @@ extension GuestModelPatterns on GuestModel {
             _that.isBlacklisted,
             _that.email,
             _that.notes,
+            _that.birthDate,
+            _that.gender,
             _that.createdAt,
             _that.updatedAt);
       case _:
@@ -344,6 +368,8 @@ extension GuestModelPatterns on GuestModel {
             @JsonKey(name: 'is_blacklisted') bool isBlacklisted,
             String? email,
             String? notes,
+            @JsonKey(name: 'birth_date') DateTime? birthDate,
+            String? gender,
             @JsonKey(name: 'created_at') DateTime? createdAt,
             @JsonKey(name: 'updated_at') DateTime? updatedAt)
         $default,
@@ -362,6 +388,8 @@ extension GuestModelPatterns on GuestModel {
             _that.isBlacklisted,
             _that.email,
             _that.notes,
+            _that.birthDate,
+            _that.gender,
             _that.createdAt,
             _that.updatedAt);
       case _:
@@ -394,6 +422,8 @@ extension GuestModelPatterns on GuestModel {
             @JsonKey(name: 'is_blacklisted') bool isBlacklisted,
             String? email,
             String? notes,
+            @JsonKey(name: 'birth_date') DateTime? birthDate,
+            String? gender,
             @JsonKey(name: 'created_at') DateTime? createdAt,
             @JsonKey(name: 'updated_at') DateTime? updatedAt)?
         $default,
@@ -412,6 +442,8 @@ extension GuestModelPatterns on GuestModel {
             _that.isBlacklisted,
             _that.email,
             _that.notes,
+            _that.birthDate,
+            _that.gender,
             _that.createdAt,
             _that.updatedAt);
       case _:
@@ -434,6 +466,8 @@ class _GuestModel extends GuestModel {
       @JsonKey(name: 'is_blacklisted') this.isBlacklisted = false,
       this.email,
       this.notes,
+      @JsonKey(name: 'birth_date') this.birthDate,
+      this.gender,
       @JsonKey(name: 'created_at') this.createdAt,
       @JsonKey(name: 'updated_at') this.updatedAt})
       : super._();
@@ -464,6 +498,11 @@ class _GuestModel extends GuestModel {
   final String? email;
   @override
   final String? notes;
+  @override
+  @JsonKey(name: 'birth_date')
+  final DateTime? birthDate;
+  @override
+  final String? gender;
   @override
   @JsonKey(name: 'created_at')
   final DateTime? createdAt;
@@ -499,6 +538,9 @@ class _GuestModel extends GuestModel {
                 other.isBlacklisted == isBlacklisted) &&
             (identical(other.email, email) || other.email == email) &&
             (identical(other.notes, notes) || other.notes == notes) &&
+            (identical(other.birthDate, birthDate) ||
+                other.birthDate == birthDate) &&
+            (identical(other.gender, gender) || other.gender == gender) &&
             (identical(other.createdAt, createdAt) ||
                 other.createdAt == createdAt) &&
             (identical(other.updatedAt, updatedAt) ||
@@ -518,12 +560,14 @@ class _GuestModel extends GuestModel {
       isBlacklisted,
       email,
       notes,
+      birthDate,
+      gender,
       createdAt,
       updatedAt);
 
   @override
   String toString() {
-    return 'GuestModel(id: $id, userId: $userId, fullName: $fullName, phone: $phone, nationalId: $nationalId, nationality: $nationality, languageCode: $languageCode, isBlacklisted: $isBlacklisted, email: $email, notes: $notes, createdAt: $createdAt, updatedAt: $updatedAt)';
+    return 'GuestModel(id: $id, userId: $userId, fullName: $fullName, phone: $phone, nationalId: $nationalId, nationality: $nationality, languageCode: $languageCode, isBlacklisted: $isBlacklisted, email: $email, notes: $notes, birthDate: $birthDate, gender: $gender, createdAt: $createdAt, updatedAt: $updatedAt)';
   }
 }
 
@@ -546,6 +590,8 @@ abstract mixin class _$GuestModelCopyWith<$Res>
       @JsonKey(name: 'is_blacklisted') bool isBlacklisted,
       String? email,
       String? notes,
+      @JsonKey(name: 'birth_date') DateTime? birthDate,
+      String? gender,
       @JsonKey(name: 'created_at') DateTime? createdAt,
       @JsonKey(name: 'updated_at') DateTime? updatedAt});
 }
@@ -572,6 +618,8 @@ class __$GuestModelCopyWithImpl<$Res> implements _$GuestModelCopyWith<$Res> {
     Object? isBlacklisted = null,
     Object? email = freezed,
     Object? notes = freezed,
+    Object? birthDate = freezed,
+    Object? gender = freezed,
     Object? createdAt = freezed,
     Object? updatedAt = freezed,
   }) {
@@ -615,6 +663,14 @@ class __$GuestModelCopyWithImpl<$Res> implements _$GuestModelCopyWith<$Res> {
       notes: freezed == notes
           ? _self.notes
           : notes // ignore: cast_nullable_to_non_nullable
+              as String?,
+      birthDate: freezed == birthDate
+          ? _self.birthDate
+          : birthDate // ignore: cast_nullable_to_non_nullable
+              as DateTime?,
+      gender: freezed == gender
+          ? _self.gender
+          : gender // ignore: cast_nullable_to_non_nullable
               as String?,
       createdAt: freezed == createdAt
           ? _self.createdAt

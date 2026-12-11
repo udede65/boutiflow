@@ -13,14 +13,25 @@ import '../../core/localization/app_localizations.dart';
 import '../../core/models/entities.dart';
 import '../../state/app_state.dart';
 import '../../services/providers.dart';
-import '../../core/widgets/premium_gate.dart';
+import '../../services/backup_service.dart';
+import 'settings_dialogs.dart';
+import 'settings_cloud_backup_upsell.dart';
+import 'settings_cloud_restore_button.dart';
 import '../../providers/booking_providers.dart';
 import '../../core/services/plan_limits.dart';
 import '../../core/widgets/upgrade_prompt.dart';
 import '../../core/theme/neo_brutalist_theme.dart';
 import '../../services/notification_preferences.dart';
-import 'account_deletion_request.dart';
+import '../../services/notification_service.dart';
+import '../../core/services/ocr_preferences.dart';
 import 'legal_page_links.dart';
+import '../../core/services/review_service.dart';
+import '../paywall/paywall_page.dart';
+import 'room_types_page.dart';
+import '../bookings/presentation/providers/room_providers.dart';
+import '../bookings/presentation/providers/booking_providers.dart';
+import '../../providers/repository_providers.dart';
+import '../../providers/database_provider.dart';
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
@@ -35,10 +46,147 @@ class SettingsPage extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
+    final isPremium = PlanLimits.isPremium(user.plan);
+    final lang = user.languageCode;
+
+    String getSectionHeader(String lang, bool isPremium) {
+      switch (lang) {
+        case 'tr':
+          return 'Üyelik Planı';
+        case 'de':
+          return 'Mitgliedschaft';
+        case 'ru':
+          return 'Тарифный план';
+        case 'fr':
+          return 'Abonnement';
+        case 'es':
+          return 'Plan de suscripción';
+        case 'uk':
+          return 'Тарифний план';
+        default:
+          return 'Membership Plan';
+      }
+    }
+
+    String getUpgradeTitle(String lang, bool isPremium) {
+      if (isPremium) {
+        switch (lang) {
+          case 'tr':
+            return 'Premium Plan';
+          case 'de':
+            return 'Premium Plan';
+          case 'ru':
+            return 'Премиум тариф';
+          case 'fr':
+            return 'Plan Premium';
+          case 'es':
+            return 'Plan Premium';
+          case 'uk':
+            return 'План Premium';
+          default:
+            return 'Premium Plan';
+        }
+      } else {
+        switch (lang) {
+          case 'tr':
+            return 'Ücretsiz Plan';
+          case 'de':
+            return 'Kostenloser Plan';
+          case 'ru':
+            return 'Бесплатный тариф';
+          case 'fr':
+            return 'Plan Gratuit';
+          case 'es':
+            return 'Plan Gratuito';
+          case 'uk':
+            return 'Безкоштовний план';
+          default:
+            return 'Free Plan';
+        }
+      }
+    }
+
+    String getUpgradeSubtitle(String lang, bool isPremium) {
+      if (isPremium) {
+        switch (lang) {
+          case 'tr':
+            return 'Tüm özellikler kilitsiz. Premium üyelik aktif!';
+          case 'de':
+            return 'Alle Funktionen freigeschaltet. Premium-Mitgliedschaft aktiv!';
+          case 'ru':
+            return 'Все функции разблокированы. Премиум active!';
+          case 'fr':
+            return 'Toutes les fonctionnalités débloquées. Abonnement Premium actif !';
+          case 'es':
+            return '¡Todas las funciones desbloqueadas. Suscripción Premium activa!';
+          case 'uk':
+            return 'Усі функції розблоковано. Підписка Premium активна!';
+          default:
+            return 'All features unlocked. Premium membership active!';
+        }
+      } else {
+        switch (lang) {
+          case 'tr':
+            return 'Sınırsız oda, geniş takvim ve bulut yedekleme için yükseltin.';
+          case 'de':
+            return 'Upgrade auf Premium für unbegrenzte Zimmer, großen Kalender und Cloud-Backup.';
+          case 'ru':
+            return 'Перейдите на Premium для безлимитных комнат, большого календаря и резервного копирования.';
+          case 'fr':
+            return 'Passez à Premium pour des chambres illimitées, calendrier complet et sauvegarde cloud.';
+          case 'es':
+            return 'Mejore a Premium para habitaciones ilimitadas, calendario completo y copia de seguridad en la nube.';
+          case 'uk':
+            return 'Перейдіть на Premium: необмежена кількість номерів, розширений календар і хмарна резервна копія.';
+          default:
+            return 'Upgrade to Premium for unlimited rooms, wide calendar and cloud backup.';
+        }
+      }
+    }
+
+    String getUpgradeButtonText(String lang, bool isPremium) {
+      if (isPremium) {
+        switch (lang) {
+          case 'tr':
+            return 'Aktif';
+          case 'de':
+            return 'Aktiv';
+          case 'ru':
+            return 'Активен';
+          case 'fr':
+            return 'Actif';
+          case 'es':
+            return 'Activo';
+          case 'uk':
+            return 'Активний';
+          default:
+            return 'Active';
+        }
+      } else {
+        switch (lang) {
+          case 'tr':
+            return 'Yükselt';
+          case 'de':
+            return 'Upgrade';
+          case 'ru':
+            return 'Перейти';
+          case 'fr':
+            return 'Passer';
+          case 'es':
+            return 'Mejorar';
+          case 'uk':
+            return 'Перейти';
+          default:
+            return 'Upgrade';
+        }
+      }
+    }
+
     Future<void> saveAndSyncLogo(Uint8List bytes, String fileName) async {
       // 1. Save locally first
       final directory = await getApplicationDocumentsDirectory();
-      final localPath = '${directory.path}/hotel_logo_${DateTime.now().millisecondsSinceEpoch}_$fileName';
+      final localPath =
+          '${directory.path}/hotel_logo_${DateTime.now().millisecondsSinceEpoch}_$fileName';
       await File(localPath).writeAsBytes(bytes);
 
       // Write to local DB immediately so UI updates instantly
@@ -51,20 +199,22 @@ class SettingsPage extends ConsumerWidget {
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Profil resmi başarıyla güncellendi')),
+          SnackBar(content: Text(l10n.t('secLogoUpdated'))),
         );
       }
 
       // 2. Upload to Supabase Storage in the background
       try {
         final syncService = ref.read(cloudSyncServiceProvider);
-        final publicUrl = await syncService.uploadHotelLogo(user.hotelId, bytes, fileName);
+        final publicUrl =
+            await syncService.uploadHotelLogo(user.hotelId, bytes, fileName);
         if (publicUrl != null) {
           // Update database with remote URL for synchronization
           await service.updateHotelLogo(user.hotelId, publicUrl);
-          
+
           // Update Supabase hotels table with the remote URL
-          await syncService.pushHotel(user.hotelId, user.hotelName, user.currency);
+          await syncService.pushHotel(
+              user.hotelId, user.hotelName, user.currency);
 
           // Update local state with network URL
           final finalUser = user.copyWith(logoUrl: publicUrl);
@@ -101,7 +251,7 @@ class SettingsPage extends ConsumerWidget {
         debugPrint('Logo picking error: $e');
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Hata: $e')),
+            SnackBar(content: Text(l10n.t('secLogoUpdateFailed'))),
           );
         }
       }
@@ -138,8 +288,7 @@ class SettingsPage extends ConsumerWidget {
             // Content
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(
-                    16, 0, 16, 100), // Add bottom padding for nav bar
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
                 children: [
                   _BusinessProfileCard(
                     user: user,
@@ -235,19 +384,6 @@ class SettingsPage extends ConsumerWidget {
                   _SettingsSection(
                     title: l10n.t('preferences'),
                     children: [
-                      ListTile(
-                        leading:
-                            Icon(Icons.language_rounded, color: textSecondary),
-                        title: Text(l10n.t('language'),
-                            style: GoogleFonts.inter(color: textPrimary)),
-                        subtitle: Text(
-                          '${AppLocalizations.languageLabel(user.languageCode)} • ${l10n.t('languageManagementHint')}',
-                          style: GoogleFonts.inter(color: textMuted),
-                        ),
-                        trailing:
-                            Icon(Icons.chevron_right_rounded, color: textMuted),
-                        onTap: () => _showLanguagePicker(context, ref, user),
-                      ),
                       SwitchListTile(
                         secondary: Icon(Icons.notifications_active_rounded,
                             color: textSecondary),
@@ -258,11 +394,30 @@ class SettingsPage extends ConsumerWidget {
                         value: appState.backupReminders,
                         activeThumbColor: primary,
                         onChanged: (val) async {
+                          if (val) {
+                            await notificationServiceProvider
+                                .requestPermissions();
+                          }
                           ref
                               .read(appStateProvider.notifier)
                               .toggleBackupReminders(val);
                           await NotificationPreferences
                               .setBackupRemindersEnabled(val);
+                        },
+                      ),
+                      SwitchListTile(
+                        secondary: Icon(Icons.document_scanner_rounded,
+                            color: textSecondary),
+                        title: Text(l10n.t('ocrConsentTitle'),
+                            style: GoogleFonts.inter(color: textPrimary)),
+                        subtitle: Text(l10n.t('ocrConsentSubtitle'),
+                            style: GoogleFonts.inter(color: textMuted)),
+                        value: ref.watch(ocrConsentProvider),
+                        activeThumbColor: primary,
+                        onChanged: (val) async {
+                          await ref
+                              .read(ocrConsentProvider.notifier)
+                              .toggle(val);
                         },
                       ),
                       ListTile(
@@ -292,22 +447,21 @@ class SettingsPage extends ConsumerWidget {
                             style: GoogleFonts.inter(color: textPrimary)),
                         subtitle: Text(l10n.t('restoreDataSubtitle'),
                             style: GoogleFonts.inter(color: textMuted)),
-                        onTap: () async {
-                          final hotelId = user.hotelId;
-                          if (hotelId.isEmpty) return;
-                          final backupService = ref.read(backupServiceProvider);
-                          await backupService.importData(hotelId);
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(l10n.t('dataRestored'))),
-                            );
-                          }
-                        },
+                        onTap: () => _restoreLocalBackup(context, ref, user),
                       ),
 
                       // Cloud Backup (Premium)
-                      PremiumGate(
-                        child: Consumer(
+                      if (!isPremium)
+                        SettingsCloudBackupUpsell(
+                          onUpgrade: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const PaywallPage(),
+                            ),
+                          ),
+                        )
+                      else
+                        Consumer(
                           builder: (context, ref, child) {
                             return FutureBuilder<DateTime?>(
                               future: ref
@@ -337,6 +491,15 @@ class SettingsPage extends ConsumerWidget {
                                   ),
                                   trailing: ElevatedButton(
                                     onPressed: () async {
+                                      if (!PlanLimits.isPremium(user.plan)) {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) => const PaywallPage(),
+                                          ),
+                                        );
+                                        return;
+                                      }
                                       final hotelId = user.hotelId;
                                       if (hotelId.isEmpty) return;
 
@@ -400,7 +563,6 @@ class SettingsPage extends ConsumerWidget {
                             );
                           },
                         ),
-                      ),
                       // Restore Data Button
                       NeoCard(
                         color: NeoBrutalistTheme.white,
@@ -414,8 +576,18 @@ class SettingsPage extends ConsumerWidget {
                               style: GoogleFonts.inter(color: textPrimary)),
                           subtitle: Text(l10n.t('restoreFromCloudSubtitle'),
                               style: GoogleFonts.inter(color: textMuted)),
-                          trailing: ElevatedButton(
+                          trailing: SettingsCloudRestoreButton(
+                            isPremium: isPremium,
                             onPressed: () async {
+                              if (!PlanLimits.isPremium(user.plan)) {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const PaywallPage(),
+                                  ),
+                                );
+                                return;
+                              }
                               final cloudSync =
                                   ref.read(cloudSyncServiceProvider);
 
@@ -467,12 +639,6 @@ class SettingsPage extends ConsumerWidget {
                                 }
                               }
                             },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.green,
-                              foregroundColor: Colors.white,
-                            ),
-                            child: Text(l10n.t('restoreFromCloud'),
-                                style: GoogleFonts.inter()),
                           ),
                         ),
                       ),
@@ -482,31 +648,55 @@ class SettingsPage extends ConsumerWidget {
                   const SizedBox(height: 24),
 
                   // Upgrade Section
-                  _SectionHeader(title: l10n.t('upgrade')),
+                  _SectionHeader(title: getSectionHeader(lang, isPremium)),
                   NeoCard(
-                    color: NeoBrutalistTheme.purple,
+                    color: isPremium
+                        ? NeoBrutalistTheme.green
+                        : NeoBrutalistTheme.purple,
                     padding: EdgeInsets.zero,
                     child: ListTile(
+                      onTap: () {
+                        context.push('/paywall');
+                      },
                       contentPadding: const EdgeInsets.all(16),
-                      leading: const Icon(Icons.stars_rounded,
-                          color: Colors.amber, size: 32),
-                      title: Text(l10n.t('upgradeTitle'),
-                          style: GoogleFonts.inter(
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white)),
-                      subtitle: Text(l10n.t('upgradeSubtitle'),
-                          style: GoogleFonts.inter(color: Colors.white70)),
+                      leading: Icon(
+                        isPremium
+                            ? Icons.check_circle_rounded
+                            : Icons.stars_rounded,
+                        color:
+                            isPremium ? NeoBrutalistTheme.white : Colors.amber,
+                        size: 32,
+                      ),
+                      title: Text(
+                        getUpgradeTitle(lang, isPremium),
+                        style: GoogleFonts.inter(
+                            fontWeight: FontWeight.bold, color: Colors.white),
+                      ),
+                      subtitle: Text(
+                        getUpgradeSubtitle(lang, isPremium),
+                        style: GoogleFonts.inter(color: Colors.white70),
+                      ),
                       trailing: FilledButton(
-                        onPressed: () => ref
-                            .read(appStateProvider.notifier)
-                            .upgradePlan(PlanType.premium),
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const PaywallPage(),
+                            ),
+                          );
+                        },
                         style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFFFC107),
-                          foregroundColor: const Color(0xFF1A202C),
+                          backgroundColor: isPremium
+                              ? NeoBrutalistTheme.white
+                              : const Color(0xFFFFC107),
+                          foregroundColor: isPremium
+                              ? NeoBrutalistTheme.black
+                              : const Color(0xFF1A202C),
                         ),
-                        child: Text(l10n.t('upgrade'),
-                            style:
-                                GoogleFonts.inter(fontWeight: FontWeight.bold)),
+                        child: Text(
+                          getUpgradeButtonText(lang, isPremium),
+                          style: GoogleFonts.inter(fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ),
                   ),
@@ -517,6 +707,44 @@ class SettingsPage extends ConsumerWidget {
                   _SettingsSection(
                     title: l10n.t('legalSupport'),
                     children: [
+                      ListTile(
+                        leading: const Icon(Icons.star_rounded,
+                            color: Colors.amber, size: 28),
+                        title: Text(
+                          switch (lang) {
+                            'tr' => 'Bizi App Store\'da Değerlendirin',
+                            'de' => 'BoutiFlow im App Store bewerten',
+                            'fr' => 'Évaluer BoutiFlow sur l\'App Store',
+                            'es' => 'Calificar BoutiFlow en App Store',
+                            'ru' => 'Оценить BoutiFlow в App Store',
+                            'uk' => 'Оцінити BoutiFlow в App Store',
+                            'it' => 'Valuta BoutiFlow su App Store',
+                            'ar' => 'قيم BoutiFlow على متجر التطبيقات',
+                            _ => 'Rate BoutiFlow on App Store',
+                          },
+                          style: GoogleFonts.inter(
+                            color: textPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: Text(
+                          switch (lang) {
+                            'tr' => '5 yıldızla bize destek olun',
+                            'de' => 'Unterstützen Sie uns mit 5 Sternen',
+                            'fr' => 'Soutenez-nous avec 5 étoiles',
+                            'es' => 'Apóyanos con 5 estrellas',
+                            'ru' => 'Поддержите нас 5 звездами',
+                            'uk' => 'Підтримайте нас оцінкою 5 зірок',
+                            'it' => 'Supportaci con 5 stelle',
+                            'ar' => 'ادعمنا بـ 5 نجوم',
+                            _ => 'Support us with 5 stars',
+                          },
+                          style: GoogleFonts.inter(color: textMuted),
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded,
+                            color: Colors.amber),
+                        onTap: () => ReviewService.instance.openAppStoreReview(),
+                      ),
                       ListTile(
                         leading: Icon(Icons.privacy_tip_rounded,
                             color: textSecondary),
@@ -551,16 +779,17 @@ class SettingsPage extends ConsumerWidget {
                         onTap: () => _openWebPage(context, 'support.html'),
                       ),
                       ListTile(
+                        key: const Key('settings-delete-account'),
                         leading: const Icon(Icons.delete_forever_rounded,
                             color: Colors.redAccent),
-                        title: Text(l10n.t('accountDeletionRequest'),
+                        title: Text(l10n.t('secDeleteAccountTitle'),
                             style: GoogleFonts.inter(color: Colors.redAccent)),
-                        subtitle: Text(l10n.t('accountDeletionRequestSub'),
+                        subtitle: Text(l10n.t('secDeleteAccountSubtitle'),
                             style: GoogleFonts.inter(color: textMuted)),
                         trailing: const Icon(Icons.chevron_right_rounded,
                             color: Colors.redAccent),
                         onTap: () =>
-                            _confirmAccountDeletionRequest(context, user),
+                            _confirmAccountDeletionRequest(context, ref, user),
                       ),
                     ],
                   ),
@@ -581,12 +810,109 @@ class SettingsPage extends ConsumerWidget {
                           borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    key: const Key('settings-reset-device-data'),
+                    onPressed: () => _confirmResetDeviceData(context, ref),
+                    icon: const Icon(Icons.delete_sweep_rounded,
+                        color: Colors.redAccent),
+                    label: Text(
+                      l10n.t('secResetDeviceTitle'),
+                      style: GoogleFonts.inter(color: Colors.redAccent),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.all(16),
+                      side: const BorderSide(color: Colors.redAccent),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
                   const SizedBox(height: 32),
                 ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Local-only reset: wipes this device's business data. The cloud backup,
+  /// the users row and the login account are intentionally left untouched.
+  Future<void> _confirmResetDeviceData(
+      BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
+    final confirmed = await showTypedConfirmationDialog(
+      context,
+      title: l10n.t('secResetDeviceTitle'),
+      body: l10n.t('secResetDeviceBody'),
+      confirmWord: l10n.t('secResetDeviceConfirmWord'),
+      confirmLabel: l10n.t('secResetDeviceConfirmButton'),
+    );
+
+    if (!confirmed || !context.mounted) return;
+
+    try {
+      final hotelId =
+          ref.read(appStateProvider).user?.hotelId ?? 'default-hotel';
+      await ref.read(boutiFlowServiceProvider).wipeAllData(hotelId);
+
+      ref.invalidate(bookingsProvider);
+      ref.invalidate(roomsProvider);
+      ref.invalidate(guestsProvider);
+      ref.invalidate(dashboardProvider);
+      ref.invalidate(roomServiceOrdersProvider);
+      ref.invalidate(roomTypesProvider);
+      ref.invalidate(reportsProvider);
+      ref.invalidate(roomListProvider);
+      ref.invalidate(bookingListProvider);
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.t('secResetDeviceDone'))),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l10n.tf('errorWithMessage', {'error': e})),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _restoreLocalBackup(
+    BuildContext context,
+    WidgetRef ref,
+    UserProfile user,
+  ) async {
+    final l10n = context.l10n;
+    final hotelId = user.hotelId;
+    if (hotelId.isEmpty) return;
+
+    final result = await ref
+        .read(backupServiceProvider)
+        .importData(hotelId, plan: user.plan);
+    final message = backupImportMessage(l10n, result);
+    if (result.status == BackupImportStatus.imported) {
+      ref.invalidate(bookingsProvider);
+      ref.invalidate(roomsProvider);
+      ref.invalidate(guestsProvider);
+      ref.invalidate(dashboardProvider);
+      ref.invalidate(roomTypesProvider);
+      ref.invalidate(roomListProvider);
+      ref.invalidate(bookingListProvider);
+    }
+    if (message == null || !context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: result.status == BackupImportStatus.imported
+            ? null
+            : Colors.redAccent,
       ),
     );
   }
@@ -600,52 +926,88 @@ class SettingsPage extends ConsumerWidget {
 
   Future<void> _confirmAccountDeletionRequest(
     BuildContext context,
+    WidgetRef ref,
     UserProfile user,
   ) async {
     final l10n = context.l10n;
-    final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            backgroundColor: NeoBrutalistTheme.cream,
-            title: Text(
-              l10n.t('accountDeletionDialogTitle'),
-              style: NeoBrutalistTheme.titleLarge,
-            ),
-            content: Text(
-              l10n.t('accountDeletionDialogBody'),
-              style: NeoBrutalistTheme.bodyMedium,
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: Text(l10n.t('cancel')),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.redAccent,
-                  foregroundColor: NeoBrutalistTheme.white,
-                ),
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: Text(l10n.t('sendRequest')),
-              ),
-            ],
-          ),
-        ) ??
-        false;
+    final confirmed = await showTypedConfirmationDialog(
+      context,
+      title: l10n.t('secDeleteAccountTitle'),
+      body: l10n.t('secDeleteAccountBody'),
+      confirmWord: l10n.t('secDeleteConfirmWord'),
+      confirmLabel: l10n.t('secDeleteAccountConfirmButton'),
+    );
 
     if (!confirmed || !context.mounted) return;
 
-    final uri = buildAccountDeletionRequestUri(user);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-      return;
-    }
-
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.t('accountDeletionMailError'))),
+    // Show loading indicator
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => const PopScope(
+        canPop: false,
+        child: Center(
+          child: CircularProgressIndicator(color: NeoBrutalistTheme.black),
+        ),
+      ),
     );
-    _openWebPage(context, 'support.html');
+
+    try {
+      // 1. Delete cloud backup + login account. Throws if the account could
+      //    not be deleted, in which case local data is left intact.
+      final syncService = ref.read(cloudSyncServiceProvider);
+      await syncService.wipeRemoteData(user.hotelId);
+
+      // 2. Wipe local database tables completely
+      final db = ref.read(databaseProvider);
+      await db.transaction(() async {
+        await db.delete(db.payments).go();
+        await db.delete(db.guestDocuments).go();
+        await db.delete(db.messagesLog).go();
+        await db.delete(db.bookings).go();
+        await db.delete(db.roomServiceOrders).go();
+        await db.delete(db.rooms).go();
+        await db.delete(db.guests).go();
+        await db.delete(db.roomTypes).go();
+        await db.delete(db.expenses).go();
+        await db.delete(db.messageTemplates).go();
+        await db.delete(db.users).go();
+        await db.delete(db.hotels).go();
+      });
+
+      // Close loading indicator
+      if (context.mounted) {
+        Navigator.pop(context);
+      }
+
+      // 3. Sign out and logout from RevenueCat
+      await ref.read(appStateProvider.notifier).signOut();
+
+      // Show success message and redirect
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l10n.t('secDeleteAccountDone')),
+            backgroundColor: Colors.green,
+          ),
+        );
+        context.go('/login');
+      }
+    } catch (e) {
+      // Close loading indicator
+      if (context.mounted) {
+        Navigator.pop(context);
+      }
+      debugPrint('Account deletion error: $e');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l10n.t('secDeleteAccountFailed')),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
   }
 
   void _showLanguagePicker(
@@ -785,64 +1147,40 @@ class SettingsPage extends ConsumerWidget {
     final nameController = TextEditingController(text: room?.name ?? '');
     final capacityController =
         TextEditingController(text: room?.capacity.toString() ?? '2');
+    final licensePlateController =
+        TextEditingController(text: room?.licensePlate ?? '');
     String? selectedTypeId = room?.type?.id;
+    bool isCaravan = room?.isCaravan ?? false;
 
     showDialog(
       context: context,
-      builder: (context) => Consumer(
-        builder: (context, ref, child) {
-          final roomTypesAsync = ref.watch(roomTypesProvider);
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => Consumer(
+          builder: (context, ref, child) {
+            final roomTypesAsync = ref.watch(roomTypesProvider);
 
-          return AlertDialog(
-            backgroundColor: NeoBrutalistTheme.cream,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: NeoBrutalistTheme.black, width: 3),
-            ),
-            title: Text(
-              room == null
-                  ? l10n.upper('roomAddTitle')
-                  : l10n.upper('roomEditTitle'),
-              style: NeoBrutalistTheme.titleLarge,
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameController,
-                  style: NeoBrutalistTheme.bodyLarge,
-                  decoration: InputDecoration(
-                    labelText: l10n.t('roomName'),
-                    labelStyle: NeoBrutalistTheme.bodyMedium,
-                    filled: true,
-                    fillColor: NeoBrutalistTheme.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(
-                          color: NeoBrutalistTheme.black, width: 2),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(
-                          color: NeoBrutalistTheme.black, width: 2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                roomTypesAsync.when(
-                  data: (types) {
-                    if (selectedTypeId == null && types.isNotEmpty) {
-                      final std =
-                          types.where((t) => t.name == 'Standard').firstOrNull;
-                      selectedTypeId = std?.id ?? types.first.id;
-                    }
-
-                    return DropdownButtonFormField<String>(
-                      initialValue: selectedTypeId,
-                      dropdownColor: NeoBrutalistTheme.white,
+            return AlertDialog(
+              backgroundColor: NeoBrutalistTheme.cream,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side:
+                    const BorderSide(color: NeoBrutalistTheme.black, width: 3),
+              ),
+              title: Text(
+                room == null
+                    ? l10n.upper('roomAddTitle')
+                    : l10n.upper('roomEditTitle'),
+                style: NeoBrutalistTheme.titleLarge,
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: nameController,
                       style: NeoBrutalistTheme.bodyLarge,
                       decoration: InputDecoration(
-                        labelText: l10n.t('roomType'),
+                        labelText: l10n.t('roomName'),
                         labelStyle: NeoBrutalistTheme.bodyMedium,
                         filled: true,
                         fillColor: NeoBrutalistTheme.white,
@@ -851,116 +1189,262 @@ class SettingsPage extends ConsumerWidget {
                           borderSide: const BorderSide(
                               color: NeoBrutalistTheme.black, width: 2),
                         ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(
+                              color: NeoBrutalistTheme.black, width: 2),
+                        ),
                       ),
-                      items: types.isEmpty
-                          ? [
-                              DropdownMenuItem<String>(
-                                value: null,
-                                child: Text(l10n.t('noRoomTypesYet'),
-                                    style: NeoBrutalistTheme.bodyMedium
-                                        .copyWith(
-                                            color: NeoBrutalistTheme.grey)),
-                              )
-                            ]
-                          : types
-                              .map<DropdownMenuItem<String>>(
-                                  (t) => DropdownMenuItem(
-                                        value: t.id,
-                                        child: Text(t.name),
-                                      ))
-                              .toList(),
-                      onChanged: types.isEmpty
-                          ? null
-                          : (val) {
-                              selectedTypeId = val;
-                            },
-                    );
-                  },
-                  loading: () => const LinearProgressIndicator(
-                      color: NeoBrutalistTheme.blue),
-                  error: (_, __) => const SizedBox.shrink(),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: capacityController,
-                  style: NeoBrutalistTheme.bodyLarge,
-                  decoration: InputDecoration(
-                    labelText: l10n.t('capacity'),
-                    labelStyle: NeoBrutalistTheme.bodyMedium,
-                    filled: true,
-                    fillColor: NeoBrutalistTheme.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(
-                          color: NeoBrutalistTheme.black, width: 2),
                     ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(
-                          color: NeoBrutalistTheme.black, width: 2),
+                    const SizedBox(height: 16),
+                    roomTypesAsync.when(
+                      data: (types) {
+                        if (selectedTypeId != null &&
+                            !types.any((t) => t.id == selectedTypeId)) {
+                          selectedTypeId = null;
+                        }
+
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                initialValue: selectedTypeId,
+                                hint: Text(
+                                  l10n.t('roomType'),
+                                  style: NeoBrutalistTheme.bodyMedium.copyWith(
+                                    color: NeoBrutalistTheme.grey,
+                                  ),
+                                ),
+                                dropdownColor: NeoBrutalistTheme.white,
+                                style: NeoBrutalistTheme.bodyLarge,
+                                decoration: InputDecoration(
+                                  labelText: l10n.t('roomType'),
+                                  labelStyle: NeoBrutalistTheme.bodyMedium,
+                                  filled: true,
+                                  fillColor: NeoBrutalistTheme.white,
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: const BorderSide(
+                                        color: NeoBrutalistTheme.black,
+                                        width: 2),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: const BorderSide(
+                                        color: NeoBrutalistTheme.black,
+                                        width: 2),
+                                  ),
+                                ),
+                                items: types
+                                    .map<DropdownMenuItem<String>>(
+                                        (t) => DropdownMenuItem(
+                                              value: t.id,
+                                              child: Text(t.name),
+                                            ))
+                                    .toList(),
+                                onChanged: (val) {
+                                  setState(() {
+                                    selectedTypeId = val;
+                                  });
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            GestureDetector(
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => RoomTypesPage(),
+                                  ),
+                                );
+                              },
+                              child: Container(
+                                height: 52,
+                                width: 52,
+                                decoration: BoxDecoration(
+                                  color: NeoBrutalistTheme.yellow,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: NeoBrutalistTheme.black,
+                                    width: 2,
+                                  ),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: NeoBrutalistTheme.black,
+                                      offset: Offset(2, 2),
+                                      blurRadius: 0,
+                                    ),
+                                  ],
+                                ),
+                                child: const Icon(
+                                  Icons.settings_suggest_rounded,
+                                  color: NeoBrutalistTheme.black,
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                      loading: () => const LinearProgressIndicator(
+                          color: NeoBrutalistTheme.blue),
+                      error: (_, __) => const SizedBox.shrink(),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: capacityController,
+                      style: NeoBrutalistTheme.bodyLarge,
+                      decoration: InputDecoration(
+                        labelText: l10n.t('capacity'),
+                        labelStyle: NeoBrutalistTheme.bodyMedium,
+                        filled: true,
+                        fillColor: NeoBrutalistTheme.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(
+                              color: NeoBrutalistTheme.black, width: 2),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(
+                              color: NeoBrutalistTheme.black, width: 2),
+                        ),
+                      ),
+                      keyboardType: TextInputType.number,
+                    ),
+                    const SizedBox(height: 16),
+                    SwitchListTile(
+                      activeThumbColor: NeoBrutalistTheme.blue,
+                      title: Text(
+                        l10n.t('isCaravan'),
+                        style: NeoBrutalistTheme.bodyLarge,
+                      ),
+                      value: isCaravan,
+                      onChanged: (val) {
+                        setState(() {
+                          isCaravan = val;
+                        });
+                      },
+                    ),
+                    if (isCaravan) ...[
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: licensePlateController,
+                        style: NeoBrutalistTheme.bodyLarge,
+                        decoration: InputDecoration(
+                          labelText: l10n.t('licensePlate'),
+                          labelStyle: NeoBrutalistTheme.bodyMedium,
+                          filled: true,
+                          fillColor: NeoBrutalistTheme.white,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: const BorderSide(
+                                color: NeoBrutalistTheme.black, width: 2),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: const BorderSide(
+                                color: NeoBrutalistTheme.black, width: 2),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(
+                    l10n.upper('cancel'),
+                    style: NeoBrutalistTheme.labelLarge.copyWith(
+                      color: NeoBrutalistTheme.grey,
                     ),
                   ),
-                  keyboardType: TextInputType.number,
+                ),
+                GestureDetector(
+                  onTap: () async {
+                    final name = nameController.text.trim();
+                    final capacity = int.tryParse(capacityController.text) ?? 2;
+
+                    if (name.isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(l10n.t('nameRequired')),
+                        ),
+                      );
+                      return;
+                    }
+
+                    if (selectedTypeId == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(l10n.t('selectRoomType')),
+                        ),
+                      );
+                      return;
+                    }
+
+                    try {
+                      if (room == null) {
+                        final hotelId =
+                            ref.read(appStateProvider).user?.hotelId ?? '';
+                        await ref.read(boutiFlowServiceProvider).createRoom(
+                              name,
+                              hotelId: hotelId,
+                              capacity: capacity,
+                              roomTypeId: selectedTypeId,
+                              isCaravan: isCaravan,
+                              licensePlate: isCaravan
+                                  ? licensePlateController.text.trim()
+                                  : null,
+                            );
+                      } else {
+                        await ref
+                            .read(boutiFlowServiceProvider)
+                            .updateRoom(room.copyWith(
+                              name: name,
+                              capacity: capacity,
+                              type: RoomType(
+                                  id: selectedTypeId!, name: '', price: 0),
+                              isCaravan: isCaravan,
+                              licensePlate: isCaravan
+                                  ? licensePlateController.text.trim()
+                                  : null,
+                            ));
+                      }
+                      ref.invalidate(roomsProvider);
+                      if (context.mounted) Navigator.pop(context);
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              l10n.tf('errorWithMessage', {'error': e}),
+                            ),
+                          ),
+                        );
+                      }
+                    }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 20, vertical: 10),
+                    decoration: NeoBrutalistTheme.cardDecoration(
+                        NeoBrutalistTheme.green),
+                    child: Text(
+                      l10n.upper('save'),
+                      style: NeoBrutalistTheme.labelLarge.copyWith(
+                        color: NeoBrutalistTheme.white,
+                      ),
+                    ),
+                  ),
                 ),
               ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(
-                  l10n.upper('cancel'),
-                  style: NeoBrutalistTheme.labelLarge.copyWith(
-                    color: NeoBrutalistTheme.grey,
-                  ),
-                ),
-              ),
-              GestureDetector(
-                onTap: () async {
-                  final name = nameController.text;
-                  final capacity = int.tryParse(capacityController.text) ?? 2;
-
-                  if (name.isNotEmpty) {
-                    if (room == null) {
-                      final hotelId =
-                          ref.read(appStateProvider).user?.hotelId ?? '';
-                      await ref.read(boutiFlowServiceProvider).createRoom(
-                            name,
-                            hotelId: hotelId,
-                            capacity: capacity,
-                            roomTypeId: selectedTypeId,
-                          );
-                    } else {
-                      await ref
-                          .read(boutiFlowServiceProvider)
-                          .updateRoom(room.copyWith(
-                            name: name,
-                            capacity: capacity,
-                            type: selectedTypeId != null
-                                ? RoomType(
-                                    id: selectedTypeId!, name: '', price: 0)
-                                : null,
-                          ));
-                    }
-                    ref.invalidate(roomsProvider);
-                    if (context.mounted) Navigator.pop(context);
-                  }
-                },
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                  decoration:
-                      NeoBrutalistTheme.cardDecoration(NeoBrutalistTheme.green),
-                  child: Text(
-                    l10n.upper('save'),
-                    style: NeoBrutalistTheme.labelLarge.copyWith(
-                      color: NeoBrutalistTheme.white,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -993,8 +1477,9 @@ class SettingsPage extends ConsumerWidget {
           ),
           GestureDetector(
             onTap: () async {
-              await ref.read(boutiFlowServiceProvider).deleteRoom(room.id);
+              await ref.read(roomRepositoryProvider).deleteRoom(room.id);
               ref.invalidate(roomsProvider);
+              ref.invalidate(roomListProvider);
               if (context.mounted) Navigator.pop(context);
             },
             child: Container(
@@ -1321,11 +1806,18 @@ class _SettingsSection extends StatelessWidget {
         _SectionHeader(title: title),
         Container(
           decoration: NeoBrutalistTheme.cardDecoration(NeoBrutalistTheme.white),
-          child: Column(
-            children: children,
+          child: Material(
+            color: Colors.transparent,
+            child: Column(
+              children: children,
+            ),
           ),
         ),
       ],
     );
   }
+}
+
+bool shouldShowSettingsUpgradePrompt(PlanType plan) {
+  return plan == PlanType.free;
 }

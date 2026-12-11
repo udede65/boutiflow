@@ -26,6 +26,8 @@ class Room {
   final int sortOrder;
   final DateTime? updatedAt;
   final RoomType? type; // New
+  final bool isCaravan;
+  final String? licensePlate;
 
   const Room({
     required this.id,
@@ -35,6 +37,8 @@ class Room {
     this.sortOrder = 0,
     this.updatedAt,
     this.type,
+    this.isCaravan = false,
+    this.licensePlate,
   });
 
   Room copyWith({
@@ -44,6 +48,8 @@ class Room {
     int? sortOrder,
     DateTime? updatedAt,
     RoomType? type,
+    bool? isCaravan,
+    String? licensePlate,
   }) {
     return Room(
       id: id,
@@ -53,6 +59,8 @@ class Room {
       sortOrder: sortOrder ?? this.sortOrder,
       updatedAt: updatedAt ?? this.updatedAt,
       type: type ?? this.type,
+      isCaravan: isCaravan ?? this.isCaravan,
+      licensePlate: licensePlate ?? this.licensePlate,
     );
   }
 }
@@ -68,6 +76,9 @@ class Guest {
     this.totalSpent = 0.0,
     this.isBanned = false,
     this.notes,
+    this.identityNo,
+    this.birthDate,
+    this.gender,
     this.updatedAt,
   });
 
@@ -80,6 +91,9 @@ class Guest {
   final double totalSpent;
   final bool isBanned;
   final String? notes; // New
+  final String? identityNo; // New v12
+  final DateTime? birthDate; // New v14
+  final String? gender; // New v14
   final DateTime? updatedAt;
 
   Guest copyWith({
@@ -92,6 +106,9 @@ class Guest {
     double? totalSpent,
     bool? isBanned,
     String? notes,
+    String? identityNo,
+    DateTime? birthDate,
+    String? gender,
     DateTime? updatedAt,
   }) {
     return Guest(
@@ -104,6 +121,9 @@ class Guest {
       totalSpent: totalSpent ?? this.totalSpent,
       isBanned: isBanned ?? this.isBanned,
       notes: notes ?? this.notes,
+      identityNo: identityNo ?? this.identityNo,
+      birthDate: birthDate ?? this.birthDate,
+      gender: gender ?? this.gender,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
@@ -123,6 +143,15 @@ class Booking {
     this.isHourly = false,
     this.notes,
     this.updatedAt,
+    this.odometerStart,
+    this.odometerEnd,
+    this.fuelLevel,
+    this.fuelLevelReturn,
+    this.depositAmount,
+    this.deliveryLocation,
+    this.returnLocation,
+    this.holdUntil,
+    this.paymentDueAt,
   });
 
   final String id;
@@ -137,6 +166,15 @@ class Booking {
   final bool isHourly;
   final String? notes;
   final DateTime? updatedAt;
+  final double? odometerStart;
+  final double? odometerEnd;
+  final String? fuelLevel;
+  final String? fuelLevelReturn;
+  final double? depositAmount;
+  final String? deliveryLocation;
+  final String? returnLocation;
+  final DateTime? holdUntil;
+  final DateTime? paymentDueAt;
 
   Booking copyWith({
     String? id,
@@ -151,6 +189,17 @@ class Booking {
     bool? isHourly,
     String? notes,
     DateTime? updatedAt,
+    double? odometerStart,
+    double? odometerEnd,
+    String? fuelLevel,
+    String? fuelLevelReturn,
+    double? depositAmount,
+    String? deliveryLocation,
+    String? returnLocation,
+    DateTime? holdUntil,
+    DateTime? paymentDueAt,
+    bool clearHold = false,
+    bool clearPaymentDue = false,
   }) {
     return Booking(
       id: id ?? this.id,
@@ -165,6 +214,15 @@ class Booking {
       isHourly: isHourly ?? this.isHourly,
       notes: notes ?? this.notes,
       updatedAt: updatedAt ?? this.updatedAt,
+      odometerStart: odometerStart ?? this.odometerStart,
+      odometerEnd: odometerEnd ?? this.odometerEnd,
+      fuelLevel: fuelLevel ?? this.fuelLevel,
+      fuelLevelReturn: fuelLevelReturn ?? this.fuelLevelReturn,
+      depositAmount: depositAmount ?? this.depositAmount,
+      deliveryLocation: deliveryLocation ?? this.deliveryLocation,
+      returnLocation: returnLocation ?? this.returnLocation,
+      holdUntil: clearHold ? null : holdUntil ?? this.holdUntil,
+      paymentDueAt: clearPaymentDue ? null : paymentDueAt ?? this.paymentDueAt,
     );
   }
 }
@@ -264,6 +322,17 @@ class ReportSummary {
     required this.monthlyRevenue,
     required this.bookingSources,
     required this.revenueByRoomType,
+    required this.averageLengthOfStay,
+    required this.adr,
+    required this.revPar,
+    required this.repeatGuestRatio,
+    required this.channelRevenue,
+    required this.roomServiceTotal,
+    required this.topSellingItems,
+    required this.housekeepingStatusCounts,
+    required this.messagesSentCount,
+    required this.distanceTraveledTotal,
+    required this.fuelLevelReturnDistribution,
   });
 
   final int totalBookings;
@@ -273,6 +342,17 @@ class ReportSummary {
   final Map<String, double> monthlyRevenue;
   final Map<String, int> bookingSources;
   final Map<String, double> revenueByRoomType;
+  final double averageLengthOfStay;
+  final double adr;
+  final double revPar;
+  final double repeatGuestRatio;
+  final Map<String, double> channelRevenue;
+  final double roomServiceTotal;
+  final Map<String, int> topSellingItems;
+  final Map<String, int> housekeepingStatusCounts;
+  final int messagesSentCount;
+  final double distanceTraveledTotal;
+  final Map<String, int> fuelLevelReturnDistribution;
 }
 
 extension PlanTypeLabel on PlanType {
@@ -314,6 +394,9 @@ class UserProfile {
 
   UserProfile copyWith({
     String? hotelId,
+    String? email,
+    String? displayName,
+    String? hotelName,
     String? languageCode,
     PlanType? plan,
     String? currency,
@@ -324,9 +407,9 @@ class UserProfile {
   }) {
     return UserProfile(
       hotelId: hotelId ?? this.hotelId,
-      email: email,
-      displayName: displayName,
-      hotelName: hotelName,
+      email: email ?? this.email,
+      displayName: displayName ?? this.displayName,
+      hotelName: hotelName ?? this.hotelName,
       languageCode: languageCode ?? this.languageCode,
       plan: plan ?? this.plan,
       currency: currency ?? this.currency,
@@ -404,21 +487,87 @@ class Expense {
   bool get isIncome => category.toLowerCase().startsWith('income:');
 }
 
+class CurrencyOption {
+  final String code;
+  final String symbol;
+
+  const CurrencyOption(this.code, this.symbol);
+}
+
+/// Currencies a business can price in. Order: the app's main markets first,
+/// then the rest alphabetically by code.
+const supportedCurrencies = <CurrencyOption>[
+  CurrencyOption('TRY', '₺'),
+  CurrencyOption('EUR', '€'),
+  CurrencyOption('USD', r'$'),
+  CurrencyOption('GBP', '£'),
+  CurrencyOption('UAH', '₴'),
+  CurrencyOption('RUB', '₽'),
+  CurrencyOption('MYR', 'RM'),
+  CurrencyOption('MXN', r'MX$'),
+  CurrencyOption('AED', 'AED'),
+  CurrencyOption('AUD', r'A$'),
+  CurrencyOption('AZN', '₼'),
+  CurrencyOption('BRL', r'R$'),
+  CurrencyOption('CAD', r'CA$'),
+  CurrencyOption('CHF', 'CHF'),
+  CurrencyOption('CZK', 'Kč'),
+  CurrencyOption('DKK', 'kr'),
+  CurrencyOption('EGP', 'E£'),
+  CurrencyOption('GEL', '₾'),
+  CurrencyOption('HUF', 'Ft'),
+  CurrencyOption('IDR', 'Rp'),
+  CurrencyOption('INR', '₹'),
+  CurrencyOption('JPY', '¥'),
+  CurrencyOption('KZT', '₸'),
+  CurrencyOption('NOK', 'kr'),
+  CurrencyOption('PHP', '₱'),
+  CurrencyOption('PLN', 'zł'),
+  CurrencyOption('RON', 'lei'),
+  CurrencyOption('SEK', 'kr'),
+  CurrencyOption('THB', '฿'),
+  CurrencyOption('VND', '₫'),
+  CurrencyOption('ZAR', 'R'),
+];
+
 String getCurrencySymbol(String currencyCode) {
-  switch (currencyCode) {
-    case 'EUR':
-      return '€';
-    case 'USD':
-      return '\$';
-    case 'TRY':
-      return '₺';
-    case 'GBP':
-      return '£';
-    case 'RUB':
-      return '₽';
-    default:
-      return currencyCode;
+  for (final option in supportedCurrencies) {
+    if (option.code == currencyCode) return option.symbol;
   }
+  return currencyCode;
+}
+
+/// Symbol safe for the PDF fonts (Nunito / Helvetica). Symbols those fonts
+/// may lack fall back to the ISO code so invoices never show empty boxes.
+String getPdfCurrencySymbol(String currencyCode) {
+  const pdfSafe = {'€', r'$', '£', '₺', '₽'};
+  final symbol = getCurrencySymbol(currencyCode);
+  if (pdfSafe.contains(symbol)) return symbol;
+  if (RegExp(r'^[A-Za-z$£]+$').hasMatch(symbol)) return '$symbol ';
+  return '$currencyCode ';
+}
+
+const _eurozoneCountries = {
+  'AT', 'BE', 'BG', 'CY', 'DE', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'IE', //
+  'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PT', 'SI', 'SK', 'ME', 'XK',
+};
+
+const _countryCurrency = {
+  'TR': 'TRY', 'US': 'USD', 'GB': 'GBP', 'UA': 'UAH', 'RU': 'RUB', //
+  'MY': 'MYR', 'MX': 'MXN', 'AE': 'AED', 'AU': 'AUD', 'AZ': 'AZN',
+  'BR': 'BRL', 'CA': 'CAD', 'CH': 'CHF', 'LI': 'CHF', 'CZ': 'CZK',
+  'DK': 'DKK', 'EG': 'EGP', 'GE': 'GEL', 'HU': 'HUF', 'ID': 'IDR',
+  'IN': 'INR', 'JP': 'JPY', 'KZ': 'KZT', 'NO': 'NOK', 'PH': 'PHP',
+  'PL': 'PLN', 'RO': 'RON', 'SE': 'SEK', 'TH': 'THB', 'VN': 'VND',
+  'ZA': 'ZAR',
+};
+
+/// Best default currency for a device region (e.g. `UA` -> `UAH`).
+String defaultCurrencyForCountry(String? countryCode) {
+  final country = countryCode?.toUpperCase();
+  if (country == null || country.isEmpty) return 'EUR';
+  if (_eurozoneCountries.contains(country)) return 'EUR';
+  return _countryCurrency[country] ?? 'EUR';
 }
 
 class BookingChannel {

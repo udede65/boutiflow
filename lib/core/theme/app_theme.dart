@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'app_system_ui.dart';
 
 class AppTheme {
   // New Design System Colors (iOS 26 / Android 16 Style)
@@ -7,7 +8,7 @@ class AppTheme {
   static const _primaryLight = Color(0xFF3B82F6);
   
   // Light Mode
-  static const _bgLight = Color(0xFFF6F6F8);
+  static const _bgLight = Color(0xFFFFFBEB); // Match NeoBrutalistTheme.cream
   static const _surfaceLight = Color(0xFFFFFFFF);
   static const _textPrimaryLight = Color(0xFF0F172A);
   static const _textSecondaryLight = Color(0xFF64748B);
@@ -43,6 +44,14 @@ class AppTheme {
     );
   }
 
+  static const _fontFallbacks = [
+    '.SF Pro Text',
+    '.SF UI Text',
+    'Helvetica Neue',
+    'Roboto',
+    'sans-serif',
+  ];
+
   static ThemeData _buildTheme({
     required Brightness brightness,
     required Color background,
@@ -77,53 +86,56 @@ class AppTheme {
           fontWeight: FontWeight.w700,
           color: textPrimary,
           height: 1.2,
-        ),
+        ).copyWith(fontFamilyFallback: _fontFallbacks),
         headlineMedium: GoogleFonts.inter(
           fontSize: 24,
           fontWeight: FontWeight.w700,
           color: textPrimary,
-        ),
+        ).copyWith(fontFamilyFallback: _fontFallbacks),
         titleLarge: GoogleFonts.inter(
           fontSize: 18,
           fontWeight: FontWeight.w700,
           color: textPrimary,
-        ),
+        ).copyWith(fontFamilyFallback: _fontFallbacks),
         titleMedium: GoogleFonts.inter(
           fontSize: 16,
           fontWeight: FontWeight.w600,
           color: textPrimary,
-        ),
+        ).copyWith(fontFamilyFallback: _fontFallbacks),
         bodyLarge: GoogleFonts.inter(
           fontSize: 16,
           fontWeight: FontWeight.w400,
           color: textPrimary,
-        ),
+        ).copyWith(fontFamilyFallback: _fontFallbacks),
         bodyMedium: GoogleFonts.inter(
           fontSize: 14,
           fontWeight: FontWeight.w400,
           color: textPrimary,
-        ),
+        ).copyWith(fontFamilyFallback: _fontFallbacks),
         bodySmall: GoogleFonts.inter(
           fontSize: 12,
           fontWeight: FontWeight.w500,
           color: textSecondary,
-        ),
+        ).copyWith(fontFamilyFallback: _fontFallbacks),
         labelLarge: GoogleFonts.inter(
           fontSize: 14,
           fontWeight: FontWeight.w600,
           color: textPrimary,
-        ),
+        ).copyWith(fontFamilyFallback: _fontFallbacks),
         labelSmall: GoogleFonts.inter(
           fontSize: 10,
           fontWeight: FontWeight.w500,
           color: textSecondary,
-        ),
+        ).copyWith(fontFamilyFallback: _fontFallbacks),
       ),
       
       // App Bar
       appBarTheme: AppBarTheme(
+        systemOverlayStyle: appStatusBarStyle,
         backgroundColor: Colors.transparent,
         elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
         centerTitle: true,
         titleTextStyle: GoogleFonts.inter(
           fontSize: 16,

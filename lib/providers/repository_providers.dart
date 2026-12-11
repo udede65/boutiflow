@@ -5,6 +5,7 @@ import '../../features/bookings/data/repositories/room_repository.dart';
 import '../../features/bookings/data/repositories/booking_repository.dart';
 import '../../features/guests/data/repositories/guest_repository.dart';
 import '../../features/finance/data/repositories/expense_repository.dart';
+import 'database_provider.dart';
 
 part 'repository_providers.g.dart';
 
@@ -23,13 +24,15 @@ ProfileRepository profileRepository(Ref ref) {
 /// Room repository provider
 @riverpod
 RoomRepository roomRepository(Ref ref) {
-  return RoomRepository(ref.watch(supabaseClientProvider));
+  final db = ref.watch(databaseProvider);
+  return RoomRepository(ref.watch(supabaseClientProvider), db);
 }
 
 /// Booking repository provider
 @riverpod
 BookingRepository bookingRepository(Ref ref) {
-  return BookingRepository(ref.watch(supabaseClientProvider));
+  final db = ref.watch(databaseProvider);
+  return BookingRepository(ref.watch(supabaseClientProvider), db);
 }
 
 /// Guest repository provider

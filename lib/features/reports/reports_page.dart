@@ -11,11 +11,17 @@ import '../../core/localization/app_localizations.dart';
 import '../../core/models/entities.dart';
 import '../../core/services/plan_limits.dart';
 import '../../core/theme/neo_brutalist_theme.dart';
+import '../../core/widgets/premium_gate.dart';
 import '../../providers/booking_providers.dart';
 import '../../services/providers.dart';
 import '../../state/app_state.dart';
 import '../finance/finance_calculations.dart';
 import '../finance/payments_page.dart';
+import '../../services/pdf_service.dart';
+import '../../core/theme/picker_theme.dart';
+import 'report_metrics.dart';
+import 'widgets/monthly_net_chart.dart';
+import 'widgets/occupancy_chart.dart';
 
 class ReportsPage extends ConsumerStatefulWidget {
   const ReportsPage({super.key});
@@ -44,10 +50,17 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
 
     final hasPremiumReports = PlanLimits.hasAdvancedReports(user.plan);
     final currencySymbol = getCurrencySymbol(user.currency);
-    final reportsAsync = ref.watch(reportsProvider);
+    final range = financeDateRangeForPeriod(
+      _period,
+      customStart: _customStart,
+      customEnd: _customEnd,
+    );
+
+    final reportsAsync = ref.watch(reportsProvider(range));
     final bookingsAsync = ref.watch(bookingsProvider);
     final paymentsAsync = ref.watch(paymentsProvider);
     final expensesAsync = ref.watch(expensesProvider);
+    final roomsAsync = ref.watch(roomsProvider);
 
     final isLoading = reportsAsync.isLoading ||
         bookingsAsync.isLoading ||
@@ -58,19 +71,30 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         paymentsAsync.error ??
         expensesAsync.error;
 
-    final range = financeDateRangeForPeriod(
-      _period,
-      customStart: _customStart,
-      customEnd: _customEnd,
-    );
-
     final bookings = bookingsAsync.value ?? const <Booking>[];
     final payments = paymentsAsync.value ?? const <Payment>[];
     final allEntries = expensesAsync.value ?? const <Expense>[];
     final manualIncome = allEntries.where(isIncomeEntry).toList();
     final expenses =
         allEntries.where((entry) => !isIncomeEntry(entry)).toList();
-    final filteredBookings = _bookingsInRange(bookings, range);
+    final now = DateTime.now();
+    final filteredBookings = _bookingsInRange(bookings, range, now);
+    final rooms = roomsAsync.value ?? const <Room>[];
+    // Blocks (iCal "Not available") still occupy the room; expired holds don't.
+    final occupancyRate = periodOccupancy(
+      bookings
+          .where((b) =>
+              b.status != BookingStatus.cancelled &&
+              !isExpiredHold(b.holdUntil, now))
+          .map(ReportStay.fromBooking),
+      totalRooms: rooms.length,
+      start: range.start,
+      endExclusive: range.endExclusive,
+      roomIds: rooms.map((r) => r.id).toSet(),
+    );
+    final lastDay = DateTime(range.endExclusive.year, range.endExclusive.month,
+        range.endExclusive.day - 1);
+    final monthlyTrend = monthlyNet(payments, allEntries, now: lastDay);
     final filteredExpenses =
         expenses.where((e) => range.contains(e.date)).toList();
     final totals = calculateFinanceTotalsForRange(
@@ -106,97 +130,131 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
                     ),
                   ),
                   if (hasPremiumReports && !isLoading && error == null)
-                    IconButton(
-                      onPressed: () => _exportReport(
-                        context,
-                        range: range,
-                        totals: totals,
-                        report: reportsAsync.value,
-                        bookings: filteredBookings,
-                        expensesByCategory: expenseByCategory(filteredExpenses),
+                    Material(
+                      color: NeoBrutalistTheme.yellow,
+                      borderRadius: BorderRadius.circular(14),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => _showExportOptionsBottomSheet(
+                          context,
+                          range: range,
+                          totals: totals,
+                          report: reportsAsync.value,
+                          bookings: filteredBookings,
+                          allBookings: bookings,
+                          expensesByCategory: expenseByCategory(filteredExpenses),
+                        ),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            border: Border.all(color: NeoBrutalistTheme.black, width: 3),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Icon(Icons.download_rounded, color: NeoBrutalistTheme.black),
+                        ),
                       ),
-                      icon: const Icon(Icons.download_rounded),
-                      tooltip: l10n.t('exportCsv'),
                     ),
                 ],
               ),
             ),
-            _PeriodSelector(
-              period: _period,
-              hasPremiumReports: hasPremiumReports,
-              customLabel: _period == FinanceReportPeriod.custom
-                  ? _formatRange(context, range)
-                  : l10n.t('categoryCustom'),
-              onChanged: (period) => _setPeriod(period, hasPremiumReports),
-            ),
             Expanded(
-              child: isLoading
-                  ? const Center(child: CircularProgressIndicator.adaptive())
-                  : error != null
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Text(
-                              l10n.tf('errorWithMessage', {'error': error}),
-                              style: NeoBrutalistTheme.bodyLarge,
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                        )
-                      : ListView(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
-                          children: [
-                            Text(
-                              _formatRange(context, range),
-                              style: NeoBrutalistTheme.bodyMedium.copyWith(
-                                color: NeoBrutalistTheme.grey,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            _MetricGrid(
-                              totals: totals,
-                              bookingCount: filteredBookings.length,
-                              currencySymbol: currencySymbol,
-                            ),
-                            const SizedBox(height: 18),
-                            _BasicReportCard(
-                              title: l10n.t('simpleFinanceSummary'),
-                              rows: [
-                                _ReportRowData(
-                                  color: NeoBrutalistTheme.blue,
-                                  label: l10n.t('bookingIncome'),
-                                  value: totals.bookingIncome,
+              child: PremiumGate(
+                message: l10n.t('upgradeToAccessReports'),
+                child: Column(
+                  children: [
+                    _PeriodSelector(
+                      period: _period,
+                      hasPremiumReports: hasPremiumReports,
+                      customLabel: _period == FinanceReportPeriod.custom
+                          ? _formatRange(context, range)
+                          : l10n.t('categoryCustom'),
+                      onChanged: (period) => _setPeriod(period, hasPremiumReports),
+                    ),
+                    Expanded(
+                      child: isLoading
+                          ? const Center(child: CircularProgressIndicator.adaptive())
+                          : error != null
+                              ? Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Text(
+                                      l10n.tf('errorWithMessage', {'error': error}),
+                                      style: NeoBrutalistTheme.bodyLarge,
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
+                                )
+                              : ListView(
+                                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
+                                  children: [
+                                    Text(
+                                      _formatRange(context, range),
+                                      style: NeoBrutalistTheme.bodyMedium.copyWith(
+                                        color: NeoBrutalistTheme.grey,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    _MetricGrid(
+                                      totals: totals,
+                                      bookingCount: filteredBookings.length,
+                                      occupancyRate: occupancyRate,
+                                      currencySymbol: currencySymbol,
+                                      report: reportsAsync.value,
+                                      hasPremiumReports: hasPremiumReports,
+                                    ),
+                                    const SizedBox(height: 18),
+                                    _BasicReportCard(
+                                      title: l10n.t('simpleFinanceSummary'),
+                                      rows: [
+                                        _ReportRowData(
+                                          color: NeoBrutalistTheme.blue,
+                                          label: l10n.t('bookingIncome'),
+                                          value: totals.bookingIncome,
+                                        ),
+                                        _ReportRowData(
+                                          color: NeoBrutalistTheme.cyan,
+                                          label: l10n.t('manualIncome'),
+                                          value: totals.manualIncome,
+                                        ),
+                                        _ReportRowData(
+                                          color: NeoBrutalistTheme.red,
+                                          label: l10n.t('expenses'),
+                                          value: totals.totalExpenses,
+                                        ),
+                                      ],
+                                      currencySymbol: currencySymbol,
+                                    ),
+                                    const SizedBox(height: 18),
+                                    _ReportCard(
+                                      title: l10n.t('rptMonthlyNetTrend'),
+                                      child: MonthlyNetChart(
+                                        data: monthlyTrend,
+                                        locale: l10n.locale.languageCode,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 18),
+                                    _RecentMovementsCard(
+                                      movements: movements,
+                                      currencySymbol: currencySymbol,
+                                    ),
+                                    const SizedBox(height: 20),
+                                    if (hasPremiumReports) ...[
+                                      _PremiumReports(
+                                        report: reportsAsync.value,
+                                        bookings: filteredBookings,
+                                        expenses: filteredExpenses,
+                                        currencySymbol: currencySymbol,
+                                        seriesEndDate: lastDay,
+                                      ),
+                                    ] else
+                                      _PremiumReportsPreview(),
+                                  ],
                                 ),
-                                _ReportRowData(
-                                  color: NeoBrutalistTheme.cyan,
-                                  label: l10n.t('manualIncome'),
-                                  value: totals.manualIncome,
-                                ),
-                                _ReportRowData(
-                                  color: NeoBrutalistTheme.red,
-                                  label: l10n.t('expenses'),
-                                  value: totals.totalExpenses,
-                                ),
-                              ],
-                              currencySymbol: currencySymbol,
-                            ),
-                            const SizedBox(height: 18),
-                            _RecentMovementsCard(
-                              movements: movements,
-                              currencySymbol: currencySymbol,
-                            ),
-                            const SizedBox(height: 20),
-                            if (hasPremiumReports) ...[
-                              _PremiumReports(
-                                report: reportsAsync.value,
-                                bookings: filteredBookings,
-                                expenses: filteredExpenses,
-                                currencySymbol: currencySymbol,
-                              ),
-                            ] else
-                              _PremiumReportsPreview(),
-                          ],
-                        ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ],
         ),
@@ -224,6 +282,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         start: _customStart ?? DateTime(now.year, now.month, 1),
         end: _customEnd ?? now,
       ),
+      builder: buildBoutiFlowPicker,
     );
     if (picked == null) return;
     setState(() {
@@ -242,37 +301,37 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     required Map<String, double> expensesByCategory,
   }) async {
     final l10n = context.l10n;
-    final sb = StringBuffer()
-      ..writeln(l10n.t('reportSummary'))
-      ..writeln('${l10n.t('date')},${_formatRange(context, range)}')
-      ..writeln('')
-      ..writeln(l10n.t('keyMetrics'))
-      ..writeln('${l10n.t('totalBookings')},${bookings.length}')
-      ..writeln('${l10n.t('income')},${totals.totalIncome}')
-      ..writeln('${l10n.t('expenses')},${totals.totalExpenses}')
-      ..writeln('${l10n.t('netProfit')},${totals.netProfit}')
-      ..writeln('')
-      ..writeln(l10n.t('bookingSources'));
+    // RFC 4180: every field is escaped so names with commas, quotes or line
+    // breaks cannot shift columns.
+    final sb = StringBuffer();
+    void row(List<Object?> fields) => sb.write('${csvRow(fields)}\r\n');
 
+    row([l10n.t('reportSummary')]);
+    row([l10n.t('date'), _formatRange(context, range)]);
+    row([]);
+    row([l10n.t('keyMetrics')]);
+    row([l10n.t('totalBookings'), bookings.length]);
+    row([l10n.t('income'), totals.totalIncome]);
+    row([l10n.t('expenses'), totals.totalExpenses]);
+    row([l10n.t('netProfit'), totals.netProfit]);
+    row([]);
+    row([l10n.t('bookingSources')]);
     for (final entry in _bookingSources(bookings).entries) {
-      sb.writeln('${entry.key},${entry.value}');
+      row([entry.key, entry.value]);
     }
 
-    sb
-      ..writeln('')
-      ..writeln(l10n.t('expenseBreakdown'));
+    row([]);
+    row([l10n.t('expenseBreakdown')]);
     for (final entry in expensesByCategory.entries) {
-      sb.writeln('${entry.key},${entry.value}');
+      row([entry.key, entry.value]);
     }
 
     if (report != null) {
-      sb
-        ..writeln('')
-        ..writeln(l10n.t('topGuests'))
-        ..writeln(
-            '${l10n.t('name')},${l10n.t('visits')},${l10n.t('totalSpent')}');
+      row([]);
+      row([l10n.t('topGuests')]);
+      row([l10n.t('name'), l10n.t('visits'), l10n.t('totalSpent')]);
       for (final guest in report.topGuests) {
-        sb.writeln('${guest.name},${guest.visitCount},${guest.totalSpent}');
+        row([guest.name, guest.visitCount, guest.totalSpent]);
       }
     }
 
@@ -295,6 +354,123 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l10n.tf('failedExportReport', {'error': e}))),
+        );
+      }
+    }
+  }
+
+  void _showExportOptionsBottomSheet(
+    BuildContext context, {
+    required FinanceDateRange range,
+    required FinanceTotals totals,
+    required ReportSummary? report,
+    required List<Booking> bookings,
+    required List<Booking> allBookings,
+    required Map<String, double> expensesByCategory,
+  }) {
+    final l10n = context.l10n;
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: NeoBrutalistTheme.cream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        side: BorderSide(color: NeoBrutalistTheme.black, width: 4),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  l10n.t('exportOptions'),
+                  style: NeoBrutalistTheme.headlineMedium,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: NeoBrutalistTheme.yellow,
+                    foregroundColor: NeoBrutalistTheme.black,
+                  ),
+                  onPressed: () {
+                    Navigator.pop(context);
+                    _downloadPdfReport(
+                      context,
+                      range: range,
+                      totals: totals,
+                      report: report,
+                      bookings: bookings,
+                      allBookings: allBookings,
+                      expensesByCategory: expensesByCategory,
+                    );
+                  },
+                  icon: const Icon(Icons.picture_as_pdf_rounded),
+                  label: Text(l10n.t('pdfReportOption')),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: NeoBrutalistTheme.white,
+                    foregroundColor: NeoBrutalistTheme.black,
+                  ),
+                  onPressed: () {
+                    Navigator.pop(context);
+                    _exportReport(
+                      context,
+                      range: range,
+                      totals: totals,
+                      report: report,
+                      bookings: bookings,
+                      expensesByCategory: expensesByCategory,
+                    );
+                  },
+                  icon: const Icon(Icons.grid_on_rounded),
+                  label: Text(l10n.t('csvReportOption')),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _downloadPdfReport(
+    BuildContext context, {
+    required FinanceDateRange range,
+    required FinanceTotals totals,
+    required ReportSummary? report,
+    required List<Booking> bookings,
+    required List<Booking> allBookings,
+    required Map<String, double> expensesByCategory,
+  }) async {
+    final l10n = context.l10n;
+    final user = ref.read(appStateProvider).user;
+    if (user == null || report == null) return;
+    try {
+      final now = DateTime.now();
+      final todayStart = DateTime(now.year, now.month, now.day);
+      final upcoming = allBookings.where((b) =>
+        b.checkIn.isAfter(todayStart) && b.status != BookingStatus.cancelled
+      ).toList();
+
+      final pdfService = PdfService();
+      await pdfService.generateReportPdf(
+        report,
+        user,
+        l10n,
+        totals,
+        range,
+        expensesByCategory: expensesByCategory,
+        upcomingBookings: upcoming,
+      );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.tf('reportGenerationFailed', {'error': e}))),
         );
       }
     }
@@ -393,58 +569,129 @@ class _MetricGrid extends StatelessWidget {
   const _MetricGrid({
     required this.totals,
     required this.bookingCount,
+    required this.occupancyRate,
     required this.currencySymbol,
+    required this.report,
+    required this.hasPremiumReports,
   });
 
   final FinanceTotals totals;
   final int bookingCount;
+  final double occupancyRate;
   final String currencySymbol;
+  final ReportSummary? report;
+  final bool hasPremiumReports;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return Column(
-      children: [
-        _ReportMetricCard(
-          label: l10n.t('netProfit'),
-          value: _money(totals.netProfit, currencySymbol),
-          icon: Icons.account_balance_wallet_rounded,
-          color: totals.netProfit >= 0
-              ? NeoBrutalistTheme.blue
-              : NeoBrutalistTheme.red,
-          wide: true,
+    final metrics = <Widget>[
+      _ReportMetricCard(
+        label: l10n.t('netProfit'),
+        value: _money(totals.netProfit, currencySymbol),
+        icon: Icons.account_balance_wallet_rounded,
+        color: totals.netProfit >= 0
+            ? NeoBrutalistTheme.blue
+            : NeoBrutalistTheme.red,
+        wide: true,
+      ),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(
+            child: _ReportMetricCard(
+              label: l10n.t('income'),
+              value: _money(totals.totalIncome, currencySymbol),
+              icon: Icons.south_west_rounded,
+              color: NeoBrutalistTheme.green,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _ReportMetricCard(
+              label: l10n.t('expenses'),
+              value: _money(totals.totalExpenses, currencySymbol),
+              icon: Icons.north_east_rounded,
+              color: NeoBrutalistTheme.red,
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(
+            child: _ReportMetricCard(
+              label: l10n.t('totalBookings'),
+              value: bookingCount.toString(),
+              icon: Icons.book_online_rounded,
+              color: NeoBrutalistTheme.purple,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _ReportMetricCard(
+              label: l10n.t('rptOccupancyRate'),
+              value: '%${occupancyRate.toStringAsFixed(1)}',
+              icon: Icons.hotel_rounded,
+              color: NeoBrutalistTheme.blue,
+            ),
+          ),
+        ],
+      ),
+    ];
+
+    if (hasPremiumReports && report != null) {
+      metrics.addAll([
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _ReportMetricCard(
+                label: l10n.t('adr'),
+                value: _money(report!.adr, currencySymbol),
+                icon: Icons.monetization_on_rounded,
+                color: NeoBrutalistTheme.cyan,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _ReportMetricCard(
+                label: l10n.t('revPar'),
+                value: _money(report!.revPar, currencySymbol),
+                icon: Icons.show_chart_rounded,
+                color: NeoBrutalistTheme.orange,
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 12),
         Row(
           children: [
             Expanded(
               child: _ReportMetricCard(
-                label: l10n.t('income'),
-                value: _money(totals.totalIncome, currencySymbol),
-                icon: Icons.south_west_rounded,
-                color: NeoBrutalistTheme.green,
+                label: l10n.t('alos'),
+                value: '${report!.averageLengthOfStay.toStringAsFixed(1)} ${l10n.t('days')}',
+                icon: Icons.date_range_rounded,
+                color: NeoBrutalistTheme.pink,
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: _ReportMetricCard(
-                label: l10n.t('expenses'),
-                value: _money(totals.totalExpenses, currencySymbol),
-                icon: Icons.north_east_rounded,
-                color: NeoBrutalistTheme.red,
+                label: l10n.t('repeatGuestRatio'),
+                value: '%${report!.repeatGuestRatio.toStringAsFixed(1)}',
+                icon: Icons.people_rounded,
+                color: NeoBrutalistTheme.yellow,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        _ReportMetricCard(
-          label: l10n.t('totalBookings'),
-          value: bookingCount.toString(),
-          icon: Icons.book_online_rounded,
-          color: NeoBrutalistTheme.purple,
-          wide: true,
-        ),
-      ],
+      ]);
+    }
+
+    return Column(
+      children: metrics,
     );
   }
 }
@@ -621,6 +868,7 @@ class _PremiumReports extends StatelessWidget {
     required this.bookings,
     required this.expenses,
     required this.currencySymbol,
+    required this.seriesEndDate,
   });
 
   final ReportSummary? report;
@@ -628,11 +876,15 @@ class _PremiumReports extends StatelessWidget {
   final List<Expense> expenses;
   final String currencySymbol;
 
+  /// Date of the last point of `report.occupancySeries`.
+  final DateTime seriesEndDate;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final sourceTotals = _bookingSources(bookings);
-    final roomTypeRevenue = _revenueByRoomType(bookings, l10n);
+    final sourceTotals = report?.bookingSources ?? _bookingSources(bookings);
+    final channelRevenue = report?.channelRevenue ?? _channelRevenue(bookings);
+    final roomTypeRevenue = report?.revenueByRoomType ?? _revenueByRoomType(bookings, l10n);
     final expenseTotals = expenseByCategory(expenses);
 
     return Column(
@@ -640,11 +892,35 @@ class _PremiumReports extends StatelessWidget {
       children: [
         _SectionTitle(title: l10n.t('advancedReports'), premium: true),
         const SizedBox(height: 12),
-        _KeyValueCard(
-          title: l10n.t('bookingSources'),
-          entries:
-              sourceTotals.map((key, value) => MapEntry(key, value.toDouble())),
-          valueFormatter: (value) => value.toStringAsFixed(0),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            backgroundColor: NeoBrutalistTheme.white,
+            foregroundColor: NeoBrutalistTheme.black,
+          ),
+          onPressed: () => context.push('/reports/analytics'),
+          icon: const Icon(Icons.insights_rounded),
+          label: Text(l10n.t('advancedAnalytics')),
+        ),
+        const SizedBox(height: 12),
+        if (report != null) ...[
+          _ReportCard(
+            title: l10n.t('rptOccupancyLast7Days'),
+            child: OccupancyChart(
+              data: report!.occupancySeries,
+              endDate: seriesEndDate,
+              locale: l10n.locale.languageCode,
+              labelColor: NeoBrutalistTheme.black,
+              gridColor: NeoBrutalistTheme.grey.withValues(alpha: 0.2),
+              emptyLabel: l10n.t('noDataAvailable'),
+              emptyLabelColor: NeoBrutalistTheme.grey,
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+        _ChannelPerformanceCard(
+          bookingSources: sourceTotals,
+          channelRevenue: channelRevenue,
+          currencySymbol: currencySymbol,
         ),
         const SizedBox(height: 14),
         _KeyValueCard(
@@ -659,6 +935,25 @@ class _PremiumReports extends StatelessWidget {
           valueFormatter: (value) => _money(value, currencySymbol),
         ),
         const SizedBox(height: 14),
+        if (report != null) ...[
+          _HousekeepingCard(statusCounts: report!.housekeepingStatusCounts),
+          const SizedBox(height: 14),
+          _RoomServiceCard(
+            total: report!.roomServiceTotal,
+            topSellingItems: report!.topSellingItems,
+            currencySymbol: currencySymbol,
+          ),
+          const SizedBox(height: 14),
+          _WhatsAppLogsCard(count: report!.messagesSentCount),
+          const SizedBox(height: 14),
+          if (report!.distanceTraveledTotal > 0 || report!.fuelLevelReturnDistribution.isNotEmpty) ...[
+            _CaravanPerformanceCard(
+              distanceTraveledTotal: report!.distanceTraveledTotal,
+              fuelLevelReturnDistribution: report!.fuelLevelReturnDistribution,
+            ),
+            const SizedBox(height: 14),
+          ],
+        ],
         _TopGuestsCard(
           guests: report?.topGuests ?? const <Guest>[],
           currencySymbol: currencySymbol,
@@ -939,11 +1234,17 @@ class _BackButton extends StatelessWidget {
   }
 }
 
-List<Booking> _bookingsInRange(List<Booking> bookings, FinanceDateRange range) {
+/// Real reservations arriving in the period: no cancellations, expired holds
+/// or iCal blocks (same basis as `ReportSummary.totalBookings`).
+List<Booking> _bookingsInRange(
+  List<Booking> bookings,
+  FinanceDateRange range,
+  DateTime now,
+) {
   return bookings
       .where(
         (booking) =>
-            booking.status != BookingStatus.cancelled &&
+            isReportableBooking(booking, now) &&
             range.contains(booking.checkIn),
       )
       .toList();
@@ -953,6 +1254,14 @@ Map<String, int> _bookingSources(List<Booking> bookings) {
   final totals = <String, int>{};
   for (final booking in bookings) {
     totals[booking.source] = (totals[booking.source] ?? 0) + 1;
+  }
+  return totals;
+}
+
+Map<String, double> _channelRevenue(List<Booking> bookings) {
+  final totals = <String, double>{};
+  for (final booking in bookings) {
+    totals[booking.source] = (totals[booking.source] ?? 0.0) + (booking.priceTotal ?? 0.0);
   }
   return totals;
 }
@@ -982,4 +1291,322 @@ String _money(double amount, String currencySymbol) {
       ? amount.toStringAsFixed(0)
       : amount.toStringAsFixed(2);
   return '$clean$currencySymbol';
+}
+
+class _HousekeepingCard extends StatelessWidget {
+  const _HousekeepingCard({required this.statusCounts});
+  final Map<String, int> statusCounts;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final clean = statusCounts['clean'] ?? 0;
+    final dirty = statusCounts['dirty'] ?? 0;
+    final maintenance = statusCounts['maintenance'] ?? 0;
+    final total = clean + dirty + maintenance;
+
+    final cleanPct = total > 0 ? clean / total : 0.0;
+    final dirtyPct = total > 0 ? dirty / total : 0.0;
+    final maintPct = total > 0 ? maintenance / total : 0.0;
+
+    return _ReportCard(
+      title: l10n.t('housekeepingStatus'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (total > 0) ...[
+            Container(
+              height: 24,
+              decoration: BoxDecoration(
+                border: Border.all(color: NeoBrutalistTheme.black, width: 3),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(5),
+                child: Row(
+                  children: [
+                    if (clean > 0)
+                      Expanded(
+                        flex: clean,
+                        child: Container(color: NeoBrutalistTheme.green),
+                      ),
+                    if (dirty > 0)
+                      Expanded(
+                        flex: dirty,
+                        child: Container(color: NeoBrutalistTheme.red),
+                      ),
+                    if (maintenance > 0)
+                      Expanded(
+                        flex: maintenance,
+                        child: Container(color: NeoBrutalistTheme.grey),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          _buildStatusRow(l10n.t('clean'), clean, cleanPct, NeoBrutalistTheme.green),
+          _buildStatusRow(l10n.t('dirty'), dirty, dirtyPct, NeoBrutalistTheme.red),
+          _buildStatusRow(l10n.t('maintenance'), maintenance, maintPct, NeoBrutalistTheme.grey),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatusRow(String label, int count, double percentage, Color color) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              border: Border.all(color: NeoBrutalistTheme.black, width: 1.5),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: NeoBrutalistTheme.bodyMedium.copyWith(fontWeight: FontWeight.bold),
+            ),
+          ),
+          Text(
+            '$count (%${(percentage * 100).toStringAsFixed(0)})',
+            style: NeoBrutalistTheme.titleMedium,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RoomServiceCard extends StatelessWidget {
+  const _RoomServiceCard({
+    required this.total,
+    required this.topSellingItems,
+    required this.currencySymbol,
+  });
+  final double total;
+  final Map<String, int> topSellingItems;
+  final String currencySymbol;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return _ReportCard(
+      title: l10n.t('roomServiceSales'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '${l10n.t('total')}:',
+                style: NeoBrutalistTheme.bodyLarge.copyWith(fontWeight: FontWeight.bold),
+              ),
+              Text(
+                _money(total, currencySymbol),
+                style: NeoBrutalistTheme.headlineMedium.copyWith(color: NeoBrutalistTheme.green),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            l10n.t('topSellingItemsTitle'),
+            style: NeoBrutalistTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          if (topSellingItems.isEmpty)
+            Text(
+              l10n.t('noDataAvailable'),
+              style: NeoBrutalistTheme.bodyMedium.copyWith(color: NeoBrutalistTheme.grey),
+            )
+          else
+            ...topSellingItems.entries.map((e) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(e.key, style: NeoBrutalistTheme.bodyMedium),
+                  Text(l10n.tf('rptItemsSold', {'count': e.value}), style: NeoBrutalistTheme.titleMedium),
+                ],
+              ),
+            )),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChannelPerformanceCard extends StatelessWidget {
+  const _ChannelPerformanceCard({
+    required this.bookingSources,
+    required this.channelRevenue,
+    required this.currencySymbol,
+  });
+  final Map<String, int> bookingSources;
+  final Map<String, double> channelRevenue;
+  final String currencySymbol;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final keys = {...bookingSources.keys, ...channelRevenue.keys}.toList();
+    return _ReportCard(
+      title: l10n.t('channelPerformance'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.t('rptRevenueStayBasis'),
+            style: NeoBrutalistTheme.bodySmall
+                .copyWith(color: NeoBrutalistTheme.grey),
+          ),
+          const SizedBox(height: 6),
+          if (keys.isEmpty)
+            Text(
+              l10n.t('noDataAvailable'),
+              style: NeoBrutalistTheme.bodyMedium.copyWith(color: NeoBrutalistTheme.grey),
+            )
+          else
+            ...keys.map((key) {
+              final count = bookingSources[key] ?? 0;
+              final revenue = channelRevenue[key] ?? 0.0;
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            key.toUpperCase(),
+                            style: NeoBrutalistTheme.titleMedium,
+                          ),
+                          Text(
+                            l10n.tf('rptBookingsCount', {'count': count}),
+                            style: NeoBrutalistTheme.bodySmall.copyWith(color: NeoBrutalistTheme.grey),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      _money(revenue, currencySymbol),
+                      style: NeoBrutalistTheme.titleMedium,
+                    ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+}
+
+class _WhatsAppLogsCard extends StatelessWidget {
+  const _WhatsAppLogsCard({required this.count});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: NeoBrutalistTheme.cardDecoration(NeoBrutalistTheme.cyan),
+      child: Row(
+        children: [
+          const Icon(Icons.message_rounded, color: NeoBrutalistTheme.white, size: 28),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.t('whatsAppLogs'),
+                  style: NeoBrutalistTheme.titleMedium.copyWith(color: NeoBrutalistTheme.white),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  l10n.t('messagesSentCount'),
+                  style: NeoBrutalistTheme.bodySmall.copyWith(color: NeoBrutalistTheme.white.withValues(alpha: 0.8)),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            count.toString(),
+            style: NeoBrutalistTheme.headlineLargeWhite,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CaravanPerformanceCard extends StatelessWidget {
+  const _CaravanPerformanceCard({
+    required this.distanceTraveledTotal,
+    required this.fuelLevelReturnDistribution,
+  });
+  final double distanceTraveledTotal;
+  final Map<String, int> fuelLevelReturnDistribution;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return _ReportCard(
+      title: l10n.t('caravanPerformance'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '${l10n.t('distanceTraveled')}:',
+                style: NeoBrutalistTheme.bodyLarge.copyWith(fontWeight: FontWeight.bold),
+              ),
+              Text(
+                '${distanceTraveledTotal.toStringAsFixed(1)} km',
+                style: NeoBrutalistTheme.titleLarge.copyWith(color: NeoBrutalistTheme.blue),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            l10n.t('fuelReturnDistribution'),
+            style: NeoBrutalistTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          if (fuelLevelReturnDistribution.isEmpty)
+            Text(
+              l10n.t('noDataAvailable'),
+              style: NeoBrutalistTheme.bodyMedium.copyWith(color: NeoBrutalistTheme.grey),
+            )
+          else
+            ...fuelLevelReturnDistribution.entries.map((e) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(_translateFuel(e.key, l10n), style: NeoBrutalistTheme.bodyMedium),
+                  Text(l10n.tf('rptBookingsCount', {'count': e.value}), style: NeoBrutalistTheme.titleMedium),
+                ],
+              ),
+            )),
+        ],
+      ),
+    );
+  }
+
+  String _translateFuel(String level, AppLocalizations l10n) =>
+      fuelLevelLabel(level, l10n);
 }

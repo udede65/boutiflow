@@ -39,6 +39,7 @@ Map<String, dynamic> _$BookingModelToJson(_BookingModel instance) =>
 
 const _$BookingStatusEnumMap = {
   BookingStatus.confirmed: 'confirmed',
+  BookingStatus.reserved: 'reserved',
   BookingStatus.pending: 'pending',
   BookingStatus.cancelled: 'cancelled',
   BookingStatus.checkedIn: 'checked_in',

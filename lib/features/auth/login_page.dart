@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../core/theme/neo_brutalist_theme.dart';
 import '../../services/revenuecat_service.dart';
+import '../../services/supabase_auth_service.dart';
+import 'premium_entitlement.dart';
 import '../../state/app_state.dart';
 import '../../services/providers.dart';
 
@@ -26,11 +29,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     return Scaffold(
       backgroundColor: NeoBrutalistTheme.cream,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            children: [
-              const SizedBox(height: 60),
+        child: Stack(
+          children: [
+            SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                children: [
+                  const SizedBox(height: 60),
 
               // === LOGO ===
               Container(
@@ -85,13 +90,28 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 color: NeoBrutalistTheme.white,
                 child: Column(
                   children: [
-                    _SocialLoginButton(
-                      icon: Icons.apple_rounded,
-                      label: l10n.t('loginWithApple'),
-                      color: NeoBrutalistTheme.black,
-                      isLoading: _isLoading,
-                      onTap: _signInWithApple,
-                    ),
+                    if (_useGoogleSignIn)
+                      _SocialLoginButton(
+                        key: const Key('login-google-button'),
+                        icon: Icons.g_mobiledata_rounded,
+                        label: l10n.t('loginWithGoogle'),
+                        color: NeoBrutalistTheme.black,
+                        isLoading: _isLoading,
+                        onTap: () => _signIn(
+                          (auth) => auth.signInWithGoogle(),
+                        ),
+                      )
+                    else
+                      _SocialLoginButton(
+                        key: const Key('login-apple-button'),
+                        icon: Icons.apple_rounded,
+                        label: l10n.t('loginWithApple'),
+                        color: NeoBrutalistTheme.black,
+                        isLoading: _isLoading,
+                        onTap: () => _signIn(
+                          (auth) => auth.signInWithApple(),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -108,11 +128,72 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             ],
           ),
         ),
+        Positioned(
+          top: 12,
+          left: 16,
+          child: GestureDetector(
+            key: const Key('login-back-button'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              context.go('/language-selection');
+            },
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: NeoBrutalistTheme.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: NeoBrutalistTheme.black, width: 3),
+                boxShadow: NeoBrutalistTheme.brutalistShadowSmall,
+              ),
+              child: const Center(
+                child: Icon(
+                  Icons.arrow_back_rounded,
+                  color: NeoBrutalistTheme.black,
+                  size: 24,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+        ),
       ),
     );
   }
 
-  Future<void> _signInWithApple() async {
+  String _getCleanErrorMessage(dynamic error, AppLocalizations l10n) {
+    final errorStr = error.toString();
+
+    // Check for Apple Sign In Cancellation
+    if (errorStr.contains('AuthorizationErrorCode.canceled') ||
+        errorStr.contains('error 1001') ||
+        errorStr.contains('Canceled') ||
+        errorStr.contains('cancelled') ||
+        errorStr.contains('canceled')) {
+      return l10n.t('appleSignInCancelled');
+    }
+
+    // Check for Network Issues
+    if (errorStr.contains('SocketException') ||
+        errorStr.contains('NetworkImageLoadException') ||
+        errorStr.contains('network') ||
+        errorStr.contains('connection') ||
+        errorStr.contains('TimeoutException')) {
+      return l10n.t('appleSignInNetworkError');
+    }
+
+    // Default fallback or simplified message
+    return l10n.t('appleSignInGeneralError');
+  }
+
+  /// Android has no native Apple sign-in, so it uses Google instead.
+  bool get _useGoogleSignIn =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  Future<void> _signIn(
+    Future<AuthResult> Function(SupabaseAuthService auth) signIn,
+  ) async {
     final l10n = context.l10n;
     setState(() {
       _isLoading = true;
@@ -120,17 +201,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     });
 
     try {
-      final result =
-          await ref.read(supabaseAuthServiceProvider).signInWithApple();
+      final result = await signIn(ref.read(supabaseAuthServiceProvider));
 
       if (result.success) {
         await _handleSuccessfulLogin(result.email);
       } else {
         setState(() =>
-            _errorMessage = result.error ?? l10n.t('signInFailedOrCancelled'));
+            _errorMessage = _getCleanErrorMessage(result.error ?? 'signInFailedOrCancelled', l10n));
       }
     } catch (e) {
-      setState(() => _errorMessage = l10n.tf('errorWithMessage', {'error': e}));
+      setState(() => _errorMessage = _getCleanErrorMessage(e, l10n));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -162,8 +242,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         localHotel['name'].toString().isNotEmpty) {
       final hotelId = localHotel['id']?.toString() ?? '';
       await restoreLocalSession(hotelId);
-      if (await revenueCat.hasProAccess()) {
-        await cloudSync.linkCurrentUserToHotel(hotelId);
+      
+      // Always link user to the hotel ID in Supabase (metadata + public tables) even for free tier users
+      await cloudSync.linkCurrentUserToHotel(hotelId);
+
+      // Full cloud restore is a paid feature: require a verified RevenueCat
+      // entitlement (not a cached flag or a client-written cloud field).
+      if (await verifyPremiumEntitlement(revenueCat)) {
         await cloudSync.restoreFromCloud(hotelId);
       }
       if (mounted) context.go('/dashboard');
@@ -175,10 +260,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
       if (cloudHotelId != null) {
         await revenueCat.identify(cloudHotelId);
-        final restoreResult = await revenueCat.restorePurchases();
-        final hasPremium = restoreResult.hasPro ||
-            await revenueCat.hasProAccess() ||
-            await cloudSync.hasPremiumAccessFromCloud(cloudHotelId);
+        // Gate on a verified RevenueCat entitlement only. public.users.plan
+        // is written by the app itself and must never unlock paid access.
+        final hasPremium = await verifyPremiumEntitlement(
+          revenueCat,
+          restoreReceipts: true,
+        );
 
         await cloudSync.restoreBusinessProfileFromCloud(cloudHotelId);
 
@@ -197,13 +284,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       debugPrint('Cloud restore check error: $e');
     }
 
-    // New user - go to onboarding (hotel setup)
+    // New user - go to onboarding (hotel setup). The Apple identity is the
+    // login; onboarding only asks for business details.
     if (mounted) context.go('/signup');
   }
 }
 
 class _SocialLoginButton extends StatelessWidget {
   const _SocialLoginButton({
+    super.key,
     required this.icon,
     required this.label,
     required this.color,

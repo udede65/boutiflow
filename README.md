@@ -1,30 +1,47 @@
-# roompilot_flutter
+# BoutiFlow
 
-## Adapty Setup
+Flutter tabanlı, çevrimdışı öncelikli konaklama ve tesis yönetimi uygulaması.
 
-The app now uses `adapty_flutter` and reads config from `--dart-define`.
+## RevenueCat
 
-Required:
-- `ADAPTY_API_KEY`
-
-Optional:
-- `ADAPTY_PAYWALL_PLACEMENT_ID` (default: `main_paywall`)
-- `ADAPTY_ACCESS_LEVEL_ID` (default: `premium`)
-
-Example (simulator):
+iOS sürümü RevenueCat'in App Store'a özel public SDK anahtarını kullanır.
+Anahtar kodda varsayılan olarak tanımlıdır ve release build sırasında
+`--dart-define` ile değiştirilebilir.
 
 ```bash
 flutter run \
-  --dart-define=ADAPTY_API_KEY=YOUR_ADAPTY_SDK_KEY \
-  --dart-define=ADAPTY_PAYWALL_PLACEMENT_ID=main_paywall \
-  --dart-define=ADAPTY_ACCESS_LEVEL_ID=premium
+  --dart-define=REVENUECAT_APPLE_API_KEY=appl_YOUR_PUBLIC_SDK_KEY \
+  --dart-define=REVENUECAT_ENTITLEMENT_ID="Boutiflow Premium"
 ```
-
-Example (release build):
 
 ```bash
-flutter build ios --release \
-  --dart-define=ADAPTY_API_KEY=YOUR_ADAPTY_SDK_KEY \
-  --dart-define=ADAPTY_PAYWALL_PLACEMENT_ID=main_paywall \
-  --dart-define=ADAPTY_ACCESS_LEVEL_ID=premium
+flutter build ipa --release \
+  --dart-define=REVENUECAT_APPLE_API_KEY=appl_YOUR_PUBLIC_SDK_KEY \
+  --dart-define=REVENUECAT_ENTITLEMENT_ID="Boutiflow Premium"
 ```
+
+Release build'de RevenueCat Test Store anahtarı kullanılmamalıdır. RevenueCat
+offering içinde `boutiflow_premium_monthly` ve
+`boutiflow_premium_yearly` ürünleri bulunmalıdır.
+
+## AdMob
+
+Debug/Profile derlemeleri Google test reklam kimliklerini, release derlemesi
+gerçek iOS reklam kimliklerini kullanır. Uygulama UMP izin durumunu günceller,
+gerekli formu gösterir ve yalnızca `canRequestAds()` olumluysa reklam SDK'sını
+başlatır.
+
+Yayın öncesinde AdMob > Privacy & messaging bölümünde iOS uygulaması için
+European regulations mesajı ve gerekiyorsa IDFA açıklama mesajı yayınlanmalıdır.
+
+## iOS Release
+
+```bash
+flutter analyze
+flutter test
+flutter build ipa --release
+```
+
+App Store Connect'e yüklemeden önce bundle ID, sürüm/build numarası, imzalama,
+abonelik ürünleri, gizlilik beyanları, destek URL'si ve gizlilik politikası URL'si
+kontrol edilmelidir.

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -71,6 +72,14 @@ class LanguageSelectionScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 12),
                   _LanguageButton(
+                    code: 'uk',
+                    label: AppLocalizations.languageLabel('uk'),
+                    emoji: '🇺🇦',
+                    color: NeoBrutalistTheme.cyan,
+                    onPressed: () => _selectLanguage(context, ref, 'uk'),
+                  ),
+                  const SizedBox(height: 12),
+                  _LanguageButton(
                     code: 'de',
                     label: AppLocalizations.languageLabel('de'),
                     emoji: '🇩🇪',
@@ -115,21 +124,34 @@ class LanguageSelectionScreen extends ConsumerWidget {
     WidgetRef ref,
     String code,
   ) async {
-    ref.read(appStateProvider.notifier).setLanguage(code);
-    await LanguagePreferences.saveSelectedLanguage(code);
+    try {
+      debugPrint('[LanguageSelection] Tapped language: $code');
+      ref.read(appStateProvider.notifier).setLanguage(code);
+      debugPrint('[LanguageSelection] AppState language code set to $code');
+      
+      unawaited(LanguagePreferences.saveSelectedLanguage(code));
 
-    final appState = ref.read(appStateProvider);
-    if (!context.mounted) return;
+      final appState = ref.read(appStateProvider);
+      debugPrint('[LanguageSelection] isAuthenticated: ${appState.isAuthenticated}');
+      if (!context.mounted) return;
 
-    if (appState.isAuthenticated) {
-      context.go('/dashboard');
-      return;
+      if (appState.isAuthenticated) {
+        debugPrint('[LanguageSelection] Redirecting authenticated user to /dashboard');
+        context.go('/dashboard');
+        return;
+      }
+
+      final prefs = await SharedPreferences.getInstance();
+      final hasSeenOnboarding = prefs.getBool('has_seen_onboarding') ?? false;
+      debugPrint('[LanguageSelection] hasSeenOnboarding: $hasSeenOnboarding');
+      if (!context.mounted) return;
+      
+      final targetRoute = hasSeenOnboarding ? '/login' : '/onboarding-intro';
+      debugPrint('[LanguageSelection] Redirecting to targetRoute: $targetRoute');
+      context.go(targetRoute);
+    } catch (e, stack) {
+      debugPrint('[LanguageSelection] ERROR: $e\n$stack');
     }
-
-    final prefs = await SharedPreferences.getInstance();
-    final hasSeenOnboarding = prefs.getBool('has_seen_onboarding') ?? false;
-    if (!context.mounted) return;
-    context.go(hasSeenOnboarding ? '/login' : '/onboarding-intro');
   }
 }
 
@@ -151,6 +173,7 @@ class _LanguageButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onPressed,
       child: Container(
         width: double.infinity,
@@ -174,11 +197,14 @@ class _LanguageButton extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 16),
-            Text(
-              label,
-              style: NeoBrutalistTheme.titleLarge,
+            Expanded(
+              child: Text(
+                label,
+                style: NeoBrutalistTheme.titleLarge,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-            const Spacer(),
             const Icon(
               Icons.arrow_forward_rounded,
               color: NeoBrutalistTheme.black,

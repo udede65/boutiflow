@@ -47,7 +47,7 @@ final class GuestListProvider extends $FunctionalProvider<
   }
 }
 
-String _$guestListHash() => r'9254a92a4b8e8f09afbbac71c9d93fb1362383f6';
+String _$guestListHash() => r'c77dfb2e625407830f330b2437504e795400bc3b';
 
 /// Provider for searching guests
 
@@ -108,7 +108,7 @@ final class GuestSearchProvider extends $FunctionalProvider<
   }
 }
 
-String _$guestSearchHash() => r'cd7f9d165e9a7cb2f9b77d215acba170bb2f6501';
+String _$guestSearchHash() => r'd2032449a6060851a475aeb12660dc38b9d4958e';
 
 /// Provider for searching guests
 
@@ -191,7 +191,7 @@ final class GuestByIdProvider extends $FunctionalProvider<
   }
 }
 
-String _$guestByIdHash() => r'91592a8daad821830b437e8d37d12704d504cfbc';
+String _$guestByIdHash() => r'734d76b0bfc49e498306618cbdb0ea744acd4053';
 
 /// Provider for a single guest by ID
 
@@ -232,7 +232,7 @@ final class GuestControllerProvider
           argument: null,
           retry: null,
           name: r'guestControllerProvider',
-          isAutoDispose: true,
+          isAutoDispose: false,
           dependencies: null,
           $allTransitiveDependencies: null,
         );
@@ -245,7 +245,7 @@ final class GuestControllerProvider
   GuestController create() => GuestController();
 }
 
-String _$guestControllerHash() => r'4a9197b4048677b7309258a2031b642a1aec1e36';
+String _$guestControllerHash() => r'c59fef378e230c55b5a04cb7c46f7d240884fd30';
 
 /// Guest controller for mutations (add, update, delete)
 

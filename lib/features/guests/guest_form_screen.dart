@@ -3,46 +3,62 @@ import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as path;
 import '../../core/widgets/premium_gate.dart';
+import '../../core/services/ocr_scanner_service.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../core/models/entities.dart';
-import '../../core/services/interstitial_ad_service.dart';
 import '../../services/providers.dart';
 import '../../providers/booking_providers.dart' show guestsProvider;
+import 'guest_birth_date_picker.dart';
 import 'presentation/providers/guest_providers.dart' show guestListProvider;
 import '../../state/app_state.dart';
 import '../../core/theme/neo_brutalist_theme.dart';
 
 class GuestFormScreen extends ConsumerStatefulWidget {
-  const GuestFormScreen({super.key, this.guestId});
+  const GuestFormScreen(
+      {super.key, this.guestId, this.initialName, this.initialPhone});
 
   final String? guestId;
+  final String? initialName;
+  final String? initialPhone;
 
   @override
   ConsumerState<GuestFormScreen> createState() => _GuestFormScreenState();
 }
 
 class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
-  final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
+  final _identityNoController = TextEditingController();
   final _notesController = TextEditingController();
   String _languageCode = 'en';
   double _totalSpent = 0.0;
   int _visitCount = 0;
   bool _isLoading = false;
+  DateTime? _birthDate;
+  String? _gender;
 
   List<GuestDocument> _documents = [];
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.guestId == null) {
+      _nameController.text = widget.initialName ?? '';
+      _phoneController.text = widget.initialPhone ?? '';
+    }
+  }
 
   @override
   void dispose() {
     _nameController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
+    _identityNoController.dispose();
     _notesController.dispose();
     super.dispose();
   }
@@ -65,10 +81,13 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
         name: _nameController.text,
         phone: _phoneController.text.isEmpty ? null : _phoneController.text,
         email: _emailController.text.isEmpty ? null : _emailController.text,
+        identityNo: _identityNoController.text.isEmpty ? null : _identityNoController.text,
         notes: _notesController.text.isEmpty ? null : _notesController.text,
         languageCode: _languageCode,
         visitCount: _visitCount,
         totalSpent: _totalSpent,
+        birthDate: _birthDate,
+        gender: _gender,
       );
 
       if (widget.guestId != null) {
@@ -83,6 +102,9 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
           email: guest.email,
           phone: guest.phone,
           notes: guest.notes,
+          identityNo: guest.identityNo,
+          birthDate: _birthDate,
+          gender: _gender,
         );
       }
 
@@ -91,7 +113,7 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
       ref.invalidate(guestListProvider);
 
       if (mounted) {
-        context.pop();
+        context.pop(guest.id);
       }
     } catch (e) {
       if (mounted) {
@@ -120,11 +142,14 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
         _nameController.text = guest.name;
         _phoneController.text = guest.phone ?? '';
         _emailController.text = guest.email ?? '';
+        _identityNoController.text = guest.identityNo ?? '';
         _notesController.text = guest.notes ?? '';
         _languageCode = guest.languageCode;
         _totalSpent = guest.totalSpent;
         _visitCount = guest.visitCount;
         _documents = docs;
+        _birthDate = guest.birthDate;
+        _gender = guest.gender;
       });
     } catch (_) {}
   }
@@ -215,6 +240,13 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
       appBar: AppBar(
         backgroundColor: NeoBrutalistTheme.cream,
         foregroundColor: NeoBrutalistTheme.black,
+        iconTheme: const IconThemeData(color: NeoBrutalistTheme.black),
+        leading: Navigator.canPop(context)
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back_rounded, color: NeoBrutalistTheme.black),
+                onPressed: () => Navigator.maybePop(context),
+              )
+            : null,
         elevation: 0,
         title: Text(
           widget.guestId == null
@@ -263,6 +295,52 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
                     padding: const EdgeInsets.all(16),
                     child: Column(
                       children: [
+                        // OCR scan button
+                        GestureDetector(
+                          onTap: () async {
+                            final scanResult = await OcrScannerService.scanIdCard(context);
+                            if (context.mounted && scanResult != null) {
+                              setState(() {
+                                if (scanResult.name.isNotEmpty) {
+                                  _nameController.text = scanResult.name;
+                                }
+                                if (scanResult.phone != null) {
+                                  _phoneController.text = scanResult.phone!;
+                                }
+                                if (scanResult.email != null) {
+                                  _emailController.text = scanResult.email!;
+                                }
+                                if (scanResult.nationalId != null) {
+                                  _identityNoController.text = scanResult.nationalId!;
+                                }
+                                if (scanResult.birthDate != null) {
+                                  _birthDate = scanResult.birthDate;
+                                }
+                                if (scanResult.gender != null) {
+                                  _gender = scanResult.gender;
+                                }
+                              });
+                            }
+                          },
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 16),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            decoration: NeoBrutalistTheme.cardDecoration(NeoBrutalistTheme.purple),
+                            child: Center(
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(Icons.camera_alt_rounded, color: NeoBrutalistTheme.white),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    _ocrButtonText(l10n.locale.languageCode),
+                                    style: NeoBrutalistTheme.labelLarge.copyWith(color: NeoBrutalistTheme.white),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                         TextField(
                           controller: _nameController,
                           style: NeoBrutalistTheme.bodyLarge,
@@ -277,10 +355,79 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
                         ),
                         const SizedBox(height: 16),
                         TextField(
+                          controller: _identityNoController,
+                          style: NeoBrutalistTheme.bodyLarge,
+                          decoration: _neoInputDecoration(l10n.t('nationalIdPassport')),
+                        ),
+                        const SizedBox(height: 16),
+                        TextField(
                           controller: _emailController,
                           style: NeoBrutalistTheme.bodyLarge,
                           decoration: _neoInputDecoration(l10n.t('email')),
                           keyboardType: TextInputType.emailAddress,
+                        ),
+                        const SizedBox(height: 16),
+                        // Date of Birth DatePicker
+                        GestureDetector(
+                          onTap: () async {
+                            final picked = await showGuestBirthDatePicker(
+                              context,
+                              _birthDate,
+                            );
+                            if (picked != null) {
+                              setState(() {
+                                _birthDate = picked;
+                              });
+                            }
+                          },
+                          child: InputDecorator(
+                            decoration: _neoInputDecoration(l10n.t('birthDate')),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  _birthDate == null
+                                      ? ''
+                                      : MaterialLocalizations.of(context)
+                                          .formatCompactDate(_birthDate!),
+                                  style: NeoBrutalistTheme.bodyLarge,
+                                ),
+                                const Icon(Icons.calendar_today_rounded, color: NeoBrutalistTheme.black),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        // Gender Selector Dropdown
+                        DropdownButtonFormField<String?>(
+                          value: _gender,
+                          style: NeoBrutalistTheme.bodyLarge,
+                          decoration: _neoInputDecoration(l10n.t('gender')),
+                          dropdownColor: NeoBrutalistTheme.white,
+                          icon: const Icon(Icons.arrow_drop_down_rounded, color: NeoBrutalistTheme.black, size: 28),
+                          items: [
+                            DropdownMenuItem<String?>(
+                              value: null,
+                              child: Text(l10n.t('selectGender')),
+                            ),
+                            DropdownMenuItem<String?>(
+                              value: 'male',
+                              child: Text(l10n.t('genderMale')),
+                            ),
+                            DropdownMenuItem<String?>(
+                              value: 'female',
+                              child: Text(l10n.t('genderFemale')),
+                            ),
+                            DropdownMenuItem<String?>(
+                              value: 'other',
+                              child: Text(l10n.t('genderOther')),
+                            ),
+                          ],
+                          onChanged: (val) {
+                            setState(() {
+                              _gender = val;
+                            });
+                          },
                         ),
                         const SizedBox(height: 16),
                         TextField(
@@ -388,5 +535,24 @@ class _GuestFormScreenState extends ConsumerState<GuestFormScreen> {
               ),
             ),
     );
+  }
+}
+
+String _ocrButtonText(String lang) {
+  switch (lang) {
+    case 'tr':
+      return 'Kimlik Tara (OCR)';
+    case 'de':
+      return 'Ausweis scannen (OCR)';
+    case 'ru':
+      return 'Сканировать ID (OCR)';
+    case 'fr':
+      return 'Scanner ID (OCR)';
+    case 'es':
+      return 'Escanear ID (OCR)';
+    case 'uk':
+      return 'Сканувати документ (OCR)';
+    default:
+      return 'Scan ID (OCR)';
   }
 }

@@ -39,6 +39,10 @@ class FinanceTotals {
   final double totalIncome;
   final double totalExpenses;
   final double netProfit;
+
+  /// Manual income excluding room service, so a breakdown listing booking,
+  /// room service and this value adds up to [totalIncome].
+  double get otherManualIncome => manualIncome - roomServiceIncome;
 }
 
 enum FinanceReportPeriod { today, week, month, custom }
@@ -152,9 +156,7 @@ FinanceTotals calculateFinanceTotals({
   required List<Expense> manualIncome,
   required List<Expense> expenses,
 }) {
-  final reservationIncome = reservationIncomeTotal(bookings);
-  final bookingIncome =
-      reservationIncome > 0 ? reservationIncome : bookingIncomeTotal(payments);
+  final bookingIncome = bookingIncomeTotal(payments);
   final roomServiceIncome =
       sumFinanceEntries(manualIncome.where(isRoomServiceIncome).toList());
   final manualIncomeTotal = sumFinanceEntries(manualIncome);
@@ -196,33 +198,28 @@ List<FinanceMovement> recentFinanceMovements(
   bool incomeOnly = false,
   String bookingPaymentTitle = 'Booking payment',
 }) {
-  final includePayments = bookings.isEmpty;
   final movements = <FinanceMovement>[
-    ...bookings
-        .where((booking) =>
-            booking.status != BookingStatus.cancelled &&
-            (booking.priceTotal ?? 0) > 0)
-        .map(
-          (booking) => FinanceMovement(
-            title: '${booking.guest.name} - ${booking.room.name}',
-            amount: booking.priceTotal ?? 0,
-            date: booking.checkIn,
-            isIncome: true,
-            category: 'room',
-          ),
-        ),
-    if (includePayments)
-      ...payments.map(
-        (payment) => FinanceMovement(
-          title: payment.notes?.trim().isNotEmpty == true
-              ? payment.notes!.trim()
-              : bookingPaymentTitle,
+    ...payments.map(
+      (payment) {
+        String title = bookingPaymentTitle;
+        if (bookings.isNotEmpty) {
+          try {
+            final booking = bookings.firstWhere((b) => b.id == payment.bookingId);
+            title = '${booking.guest.name} - ${booking.room.name}';
+          } catch (_) {}
+        }
+        if (payment.notes?.trim().isNotEmpty == true) {
+          title = '$title (${payment.notes!.trim()})';
+        }
+        return FinanceMovement(
+          title: title,
           amount: payment.amount,
           date: payment.date,
           isIncome: payment.type.toLowerCase() != 'refund',
-          category: payment.method,
-        ),
-      ),
+          category: 'room',
+        );
+      },
+    ),
     ...transactions.map(
       (transaction) => FinanceMovement(
         title: transaction.description,
@@ -255,26 +252,13 @@ Map<String, double> monthlyNet(
   });
   final totals = {for (final key in keys) key: 0.0};
 
-  if (bookings.isEmpty) {
-    for (final payment in payments) {
-      final key = DateFormat('yyyy-MM').format(payment.date);
-      if (totals.containsKey(key)) {
-        totals[key] = totals[key]! +
-            (payment.type.toLowerCase() == 'refund'
-                ? -payment.amount
-                : payment.amount);
-      }
-    }
-  }
-
-  for (final booking in bookings) {
-    final total = booking.priceTotal ?? 0;
-    if (booking.status == BookingStatus.cancelled || total <= 0) {
-      continue;
-    }
-    final key = DateFormat('yyyy-MM').format(booking.checkIn);
+  for (final payment in payments) {
+    final key = DateFormat('yyyy-MM').format(payment.date);
     if (totals.containsKey(key)) {
-      totals[key] = totals[key]! + total;
+      totals[key] = totals[key]! +
+          (payment.type.toLowerCase() == 'refund'
+              ? -payment.amount
+              : payment.amount);
     }
   }
 
@@ -307,6 +291,45 @@ double bookingIncomeTotal(List<Payment> payments) {
             ? -payment.amount
             : payment.amount),
   );
+}
+
+double outstandingBookingBalance(Booking booking, Iterable<Payment> payments) {
+  final total = booking.priceTotal;
+  if (booking.status == BookingStatus.cancelled ||
+      total == null ||
+      !total.isFinite ||
+      total <= 0) {
+    return 0;
+  }
+  final ledger = payments.where((payment) => payment.amount.isFinite).toList();
+  if (ledger.isEmpty && booking.paymentStatus == PaymentStatus.paid) return 0;
+  final balance = total - bookingIncomeTotal(ledger);
+  if (!balance.isFinite || balance <= 0) return 0;
+  return double.parse(balance.toStringAsFixed(2));
+}
+
+/// Bookings that still owe money, excluding expired provisional holds (they
+/// no longer hold the room, so nothing is owed for them).
+List<({Booking booking, double amount})> outstandingBookingBalances(
+  Iterable<Booking> bookings,
+  Iterable<Payment> payments, {
+  DateTime? now,
+}) {
+  final clock = now ?? DateTime.now();
+  final ledger = <String, List<Payment>>{};
+  for (final payment in payments) {
+    (ledger[payment.bookingId] ??= []).add(payment);
+  }
+  return [
+    for (final booking in bookings)
+      if (booking.holdUntil == null || booking.holdUntil!.isAfter(clock))
+        (
+          booking: booking,
+          amount: outstandingBookingBalance(
+              booking, ledger[booking.id] ?? const []),
+        ),
+  ].where((entry) => entry.amount > 0).toList()
+    ..sort((a, b) => a.booking.checkOut.compareTo(b.booking.checkOut));
 }
 
 double reservationIncomeTotal(List<Booking> bookings) {

@@ -146,7 +146,7 @@ final class RoomRepositoryProvider
   }
 }
 
-String _$roomRepositoryHash() => r'092cf3c8d33bb858001e939067c6391e54ffe788';
+String _$roomRepositoryHash() => r'0fe3719726c1c9309fa70104039192c37e8b4365';
 
 /// Booking repository provider
 
@@ -194,7 +194,7 @@ final class BookingRepositoryProvider extends $FunctionalProvider<
   }
 }
 
-String _$bookingRepositoryHash() => r'14f12ad3984b740fb884dc466ebca9317680af38';
+String _$bookingRepositoryHash() => r'0d30138a425c68d73947d79573bbe1c62fa95e2d';
 
 /// Guest repository provider
 

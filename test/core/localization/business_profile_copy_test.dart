@@ -35,6 +35,11 @@ void main() {
         'name': 'Nombre del negocio',
         'profile': 'Perfil del negocio',
       },
+      'uk': {
+        'title': 'ДАНІ ЗАКЛАДУ',
+        'name': 'Назва закладу',
+        'profile': 'Профіль закладу',
+      },
     };
 
     for (final languageCode in supportedLanguageCodes) {

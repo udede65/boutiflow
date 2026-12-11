@@ -22,6 +22,17 @@ final analyticsProvider = FutureProvider<ReportSummary>((ref) {
       monthlyRevenue: {},
       bookingSources: {},
       revenueByRoomType: {},
+      averageLengthOfStay: 0.0,
+      adr: 0.0,
+      revPar: 0.0,
+      repeatGuestRatio: 0.0,
+      channelRevenue: {},
+      roomServiceTotal: 0.0,
+      topSellingItems: {},
+      housekeepingStatusCounts: {},
+      messagesSentCount: 0,
+      distanceTraveledTotal: 0.0,
+      fuelLevelReturnDistribution: {},
     );
   }
   return ref.watch(boutiFlowServiceProvider).fetchReports(user.hotelId);
@@ -180,7 +191,7 @@ class _SourcePieChart extends StatelessWidget {
                 return PieChartSectionData(
                   color: color,
                   value: e.value.toDouble(),
-                  title: '${percentage}%',
+                  title: '$percentage%',
                   radius: 50,
                   titleStyle: const TextStyle(
                     fontSize: 12,
@@ -280,15 +291,17 @@ class _RevenueBarChart extends StatelessWidget {
             sideTitles: SideTitles(
               showTitles: true,
               getTitlesWidget: (double value, TitleMeta meta) {
-                if (value.toInt() >= topEntries.length)
+                final index = value.toInt();
+                if (index < 0 || index >= topEntries.length) {
                   return const SizedBox.shrink();
+                }
+                final name = topEntries[index].key;
                 return Padding(
                   padding: const EdgeInsets.only(top: 8.0),
                   child: Text(
-                    topEntries[value.toInt()]
-                        .key
-                        .substring(0, 3)
-                        .toUpperCase(), // Shorten name
+                    // Shorten name; room type names may be shorter than 3.
+                    (name.length > 3 ? name.substring(0, 3) : name)
+                        .toUpperCase(),
                     style: const TextStyle(color: Colors.white70, fontSize: 12),
                   ),
                 );
@@ -306,7 +319,7 @@ class _RevenueBarChart extends StatelessWidget {
           show: true,
           drawVerticalLine: false,
           getDrawingHorizontalLine: (value) => FlLine(
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.white.withValues(alpha: 0.1),
             strokeWidth: 1,
           ),
         ),

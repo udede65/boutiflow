@@ -21,7 +21,7 @@ class PageWrapper extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     // New design system colors
-    final bgColor = isDark ? const Color(0xFF111621) : const Color(0xFFF6F6F8);
+    final bgColor = isDark ? const Color(0xFF111621) : const Color(0xFFFFFBEB);
     final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
     
     return Container(

@@ -47,6 +47,8 @@ class Rooms extends Table {
       .withDefault(const Constant('clean'))(); // clean, dirty, maintenance
   IntColumn get sortOrder => integer().withDefault(const Constant(0))(); // New
   DateTimeColumn get updatedAt => dateTime().nullable()(); // New
+  BoolColumn get isCaravan => boolean().withDefault(const Constant(false))();
+  TextColumn get licensePlate => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -65,6 +67,9 @@ class Guests extends Table {
   BoolColumn get isBanned =>
       boolean().withDefault(const Constant(false))(); // New
   TextColumn get notes => text().nullable()();
+  TextColumn get identityNo => text().nullable()(); // New v12
+  DateTimeColumn get birthDate => dateTime().nullable()(); // New v14
+  TextColumn get gender => text().nullable()(); // New v14
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().nullable()(); // New
 
@@ -89,6 +94,15 @@ class Bookings extends Table {
   BoolColumn get isHourly => boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().nullable()(); // New
+  RealColumn get odometerStart => real().nullable()();
+  RealColumn get odometerEnd => real().nullable()();
+  TextColumn get fuelLevel => text().nullable()();
+  TextColumn get fuelLevelReturn => text().nullable()();
+  RealColumn get depositAmount => real().nullable()();
+  TextColumn get deliveryLocation => text().nullable()();
+  TextColumn get returnLocation => text().nullable()();
+  DateTimeColumn get holdUntil => dateTime().nullable()();
+  DateTimeColumn get paymentDueAt => dateTime().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -180,6 +194,31 @@ class GuestDocuments extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+class RoomServiceOrders extends Table {
+  TextColumn get id => text()();
+  TextColumn get hotelId => text().references(Hotels, #id)();
+  TextColumn get roomId => text().references(Rooms, #id)();
+  TextColumn get itemName => text()();
+  IntColumn get quantity => integer().withDefault(const Constant(1))();
+  RealColumn get price => real()();
+  TextColumn get notes => text().nullable()();
+  TextColumn get status => text().withDefault(const Constant('pending'))(); // pending, preparing, delivered, cancelled
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+// Local deletion markers survive offline use and block stale cloud restores.
+class BookingDeletions extends Table {
+  TextColumn get bookingId => text()();
+  TextColumn get hotelId => text()();
+  DateTimeColumn get deletedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {bookingId};
+}
+
 @DriftDatabase(tables: [
   Hotels,
   RoomTypes,
@@ -191,26 +230,37 @@ class GuestDocuments extends Table {
   Users,
   MessageTemplates,
   MessagesLog,
-  GuestDocuments
+  GuestDocuments,
+  RoomServiceOrders,
+  BookingDeletions
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 11; // Bumped to 11 for hourly bookings
+  int get schemaVersion => 17;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (Migrator m) async {
           await m.createAll();
-          await _seedMessageTemplates();
+          await seedMessageTemplates();
+          await into(roomTypes).insert(
+            RoomTypesCompanion.insert(
+              id: 'rt_standard',
+              hotelId: 'default-hotel',
+              name: 'Standard',
+              price: const Value(100.0),
+            ),
+            mode: InsertMode.insertOrIgnore,
+          );
         },
         onUpgrade: (Migrator m, int from, int to) async {
           if (from < 2) {
             await m.createTable(users);
             await m.createTable(messageTemplates);
             await m.createTable(messagesLog);
-            await _seedMessageTemplates();
+            await seedMessageTemplates();
           }
           if (from < 3) {
             // Migration to v3
@@ -314,10 +364,66 @@ class AppDatabase extends _$AppDatabase {
               await m.addColumn(bookings, bookings.isHourly);
             } catch (_) {}
           }
+          if (from < 12) {
+            // Migration to v12
+            try {
+              await m.addColumn(guests, guests.identityNo);
+            } catch (_) {}
+          }
+          if (from < 13) {
+            // Migration to v13
+            await m.createTable(roomServiceOrders);
+          }
+          if (from < 14) {
+            // Migration to v14
+            try {
+              await m.addColumn(guests, guests.birthDate);
+            } catch (_) {}
+            try {
+              await m.addColumn(guests, guests.gender);
+            } catch (_) {}
+          }
+          if (from < 15) {
+            // Migration to v15
+            try {
+              await m.addColumn(rooms, rooms.isCaravan);
+            } catch (_) {}
+            try {
+              await m.addColumn(rooms, rooms.licensePlate);
+            } catch (_) {}
+            try {
+              await m.addColumn(bookings, bookings.odometerStart);
+            } catch (_) {}
+            try {
+              await m.addColumn(bookings, bookings.odometerEnd);
+            } catch (_) {}
+            try {
+              await m.addColumn(bookings, bookings.fuelLevel);
+            } catch (_) {}
+            try {
+              await m.addColumn(bookings, bookings.fuelLevelReturn);
+            } catch (_) {}
+            try {
+              await m.addColumn(bookings, bookings.depositAmount);
+            } catch (_) {}
+            try {
+              await m.addColumn(bookings, bookings.deliveryLocation);
+            } catch (_) {}
+            try {
+              await m.addColumn(bookings, bookings.returnLocation);
+            } catch (_) {}
+          }
+          if (from < 16) {
+            await m.createTable(bookingDeletions);
+          }
+          if (from < 17) {
+            await m.addColumn(bookings, bookings.holdUntil);
+            await m.addColumn(bookings, bookings.paymentDueAt);
+          }
         },
       );
 
-  Future<void> _seedMessageTemplates() async {
+  Future<void> seedMessageTemplates() async {
     final templates = [
       // Checkout Thanks
       (
@@ -361,6 +467,13 @@ class AppDatabase extends _$AppDatabase {
         title: 'Gracias por su estancia',
         body:
             "Estimado/a {{guest_name}},\n\ngracías por haberse alojado en {{hotel_name}}. Estaremos encantados de recibirle de nuevo.\n\nSaludos cordiales."
+      ),
+      (
+        code: 'checkout_thanks',
+        lang: 'uk',
+        title: 'Дякуємо за перебування',
+        body:
+            "Вітаємо, {{guest_name}}!\n\n{{hotel_name}} щиро дякує вам за перебування. Будемо раді знову бачити вас у гостях.\n\nГарного дня!"
       ),
 
       // Review Request
@@ -406,6 +519,13 @@ class AppDatabase extends _$AppDatabase {
         body:
             "Estimado/a {{guest_name}},\n\nsi disfrutó de su estancia en {{hotel_name}}, ¿podría dejarnos una breve reseña? Sus comentarios son muy importantes para nosotros.\n\n¡Muchas gracias!"
       ),
+      (
+        code: 'review_request',
+        lang: 'uk',
+        title: 'Прохання залишити відгук',
+        body:
+            "Вітаємо, {{guest_name}}!\n\nЯкщо вам сподобалося у нас, будь ласка, приділіть кілька хвилин і залиште короткий відгук. Ваша думка дуже важлива для нас.\n\nДякуємо!\n{{hotel_name}}"
+      ),
 
       // Come Back
       (
@@ -449,6 +569,13 @@ class AppDatabase extends _$AppDatabase {
         title: 'Nos encantaría recibirle de nuevo',
         body:
             "Estimado/a {{guest_name}},\n\nnos gustaría darle la bienvenida de nuevo en {{hotel_name}}. Tenemos ofertas especiales para nuestros clientes habituales.\n\nNo dude en contactarnos."
+      ),
+      (
+        code: 'come_back',
+        lang: 'uk',
+        title: 'Будемо раді бачити вас знову',
+        body:
+            "Вітаємо, {{guest_name}}!\n\n{{hotel_name}} знову чекає на вас! Для постійних гостей у нас є спеціальні пропозиції та вигідні ціни.\n\nЗвертайтеся будь-коли."
       ),
 
       // Season Opening
@@ -494,6 +621,13 @@ class AppDatabase extends _$AppDatabase {
         body:
             "Estimado/a {{guest_name}},\n\nnos complace anunciar que {{hotel_name}} ha abierto la nueva temporada. Puede aprovechar nuestras ofertas especiales de reserva anticipada.\n\nNos encantaría recibirle de nuevo."
       ),
+      (
+        code: 'season_opening',
+        lang: 'uk',
+        title: 'Відкриття сезону',
+        body:
+            "Вітаємо, {{guest_name}}!\n\nРаді повідомити, що {{hotel_name}} відкриває новий сезон! Скористайтеся нашими обмеженими пропозиціями раннього бронювання.\n\nБудемо раді бачити вас знову."
+      ),
     ];
 
     await batch((batch) {
@@ -512,6 +646,19 @@ class AppDatabase extends _$AppDatabase {
         );
       }
     });
+  }
+
+  Future<void> seedDefaultData(String hotelId) async {
+    await into(roomTypes).insert(
+      RoomTypesCompanion.insert(
+        id: 'rt_standard',
+        hotelId: hotelId,
+        name: 'Standard',
+        price: const Value(100.0),
+      ),
+      mode: InsertMode.insertOrIgnore,
+    );
+    await seedMessageTemplates();
   }
 
   static QueryExecutor _openConnection() {

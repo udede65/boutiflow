@@ -4,7 +4,7 @@ import '../models/entities.dart';
 class PlanLimits {
   // Free tier limits
   static const int freeMaxRooms = 2;
-  static const int freeMaxBookingsTotal = 15;
+  static const int freeMaxBookingsTotal = 7;
   static const int freeMaxTemplates = 3;
   static const int freeMaxCalendarDays = 7;
 

@@ -1,21 +1,40 @@
 import 'package:flutter/material.dart';
+import 'package:collection/collection.dart';
+import 'package:flutter/services.dart';
+import 'dart:async';
+import 'dart:math';
+import 'package:drift/drift.dart' as drift;
+import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../services/providers.dart';
+import '../../services/boutiflow_service.dart';
 import '../../core/models/entities.dart';
 import '../../providers/booking_providers.dart';
 import '../../services/pdf_service.dart';
+import '../../services/notification_service.dart';
 import '../../core/widgets/premium_gate.dart';
 import '../../core/services/plan_limits.dart';
 import '../../core/widgets/upgrade_prompt.dart';
 import '../../state/app_state.dart';
 import '../../core/theme/neo_brutalist_theme.dart';
-import '../../core/services/interstitial_ad_service.dart';
 import '../paywall/paywall_provider.dart';
+import '../paywall/paywall_triggers.dart';
+import 'new_booking_gate.dart';
+import 'services/invoice_contact.dart';
 import '../guests/guest_form_screen.dart';
-import '../../core/widgets/banner_ad_widget.dart';
+import '../../core/services/review_service.dart';
+import '../../core/services/posthog_service.dart';
+import 'data/models/room_model.dart';
+import 'presentation/booking_message_sheet.dart';
+import 'services/booking_message_parser.dart';
+import 'services/payment_reminder.dart';
+import '../finance/finance_calculations.dart';
+import '../finance/payments_page.dart' show paymentsProvider;
+import 'presentation/providers/room_providers.dart';
+import '../../core/theme/picker_theme.dart';
 
 class BookingFormScreen extends ConsumerStatefulWidget {
   const BookingFormScreen({
@@ -23,11 +42,13 @@ class BookingFormScreen extends ConsumerStatefulWidget {
     this.bookingId,
     this.initialRoomId,
     this.initialDate,
+    this.copyFrom,
   });
 
   final String? bookingId;
   final String? initialRoomId;
   final DateTime? initialDate;
+  final Booking? copyFrom;
 
   @override
   ConsumerState<BookingFormScreen> createState() => _BookingFormScreenState();
@@ -40,6 +61,9 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
   String? _selectedGuestId;
   String? _selectedRoomId;
   final _priceController = TextEditingController();
+  bool _messageApplied = false;
+  String? _suggestedGuestName;
+  String? _suggestedGuestPhone;
   bool _isLoading = false;
   bool _isInit = true;
   bool _isHourly = false;
@@ -48,6 +72,23 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
   late String _source; // Add source variable
 
   List<Payment> _payments = [];
+  DateTime? _holdUntil;
+  DateTime? _paymentDueAt;
+  Booking? _loadedBooking;
+
+  String _paymentOption = 'later'; // 'later', 'full', 'partial'
+  String _paymentMethod = 'cash';  // 'cash', 'card', 'transfer'
+  final _paidAmountController = TextEditingController();
+
+  // Caravan specific controllers
+  final _odometerStartController = TextEditingController();
+  final _odometerEndController = TextEditingController();
+  final _depositAmountController = TextEditingController();
+  final _deliveryLocationController = TextEditingController();
+  final _returnLocationController = TextEditingController();
+  String? _fuelLevel = 'fuelFull';
+  // Unset until the caravan return is actually recorded.
+  String? _fuelLevelReturn;
 
   @override
   void initState() {
@@ -57,6 +98,42 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
     _selectedRoomId = widget.initialRoomId;
     _status = BookingStatus.reserved; // Default
     _source = 'direct'; // Default source
+    final template = widget.copyFrom;
+    if (template != null) {
+      _selectedRoomId = template.room.id;
+      _selectedGuestId = template.guest.id;
+      _priceController.text = template.priceTotal?.toString() ?? '';
+      _source = template.source;
+      _isHourly = template.isHourly;
+      if (_isHourly) {
+        _checkOut = _checkIn.add(template.checkOut.difference(template.checkIn));
+      } else {
+        final nights = DateTime.utc(template.checkOut.year, template.checkOut.month, template.checkOut.day)
+            .difference(DateTime.utc(template.checkIn.year, template.checkIn.month, template.checkIn.day))
+            .inDays;
+        _checkOut = DateTime(_checkIn.year, _checkIn.month, _checkIn.day + max(1, nights));
+      }
+    }
+    _priceController.addListener(_onPriceChanged);
+  }
+
+  void _onPriceChanged() {
+    if (_paymentOption == 'full') {
+      setState(() {});
+    }
+  }
+
+  String _uuid() {
+    final rng = Random.secure();
+    final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0F) | 0x40;
+    bytes[8] = (bytes[8] & 0x3F) | 0x80;
+    String hex(int n) => n.toRadixString(16).padLeft(2, '0');
+    return '${hex(bytes[0])}${hex(bytes[1])}${hex(bytes[2])}${hex(bytes[3])}-'
+        '${hex(bytes[4])}${hex(bytes[5])}-'
+        '${hex(bytes[6])}${hex(bytes[7])}-'
+        '${hex(bytes[8])}${hex(bytes[9])}-'
+        '${hex(bytes[10])}${hex(bytes[11])}${hex(bytes[12])}${hex(bytes[13])}${hex(bytes[14])}${hex(bytes[15])}';
   }
 
   @override
@@ -74,7 +151,11 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
     final bookings = await ref.read(bookingsProvider.future);
     try {
       final booking = bookings.firstWhere((b) => b.id == widget.bookingId);
+      if (!mounted) return;
       setState(() {
+        _loadedBooking = booking;
+        _holdUntil = booking.holdUntil;
+        _paymentDueAt = booking.paymentDueAt;
         _checkIn = booking.checkIn;
         _checkOut = booking.checkOut;
         _selectedGuestId = booking.guest.id;
@@ -83,6 +164,15 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
         _status = booking.status; // Load status
         _source = booking.source; // Load source
         _isHourly = booking.isHourly; // Load isHourly
+
+        // Load caravan details
+        _odometerStartController.text = booking.odometerStart?.toStringAsFixed(0) ?? '';
+        _odometerEndController.text = booking.odometerEnd?.toStringAsFixed(0) ?? '';
+        _depositAmountController.text = booking.depositAmount?.toStringAsFixed(0) ?? '';
+        _deliveryLocationController.text = booking.deliveryLocation ?? '';
+        _returnLocationController.text = booking.returnLocation ?? '';
+        _fuelLevel = booking.fuelLevel ?? 'fuelFull';
+        _fuelLevelReturn = booking.fuelLevelReturn;
       });
     } catch (_) {
       // Booking not found
@@ -94,6 +184,8 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
     final payments = await ref
         .read(boutiFlowServiceProvider)
         .fetchPayments(widget.bookingId!);
+    if (!mounted) return;
+    ref.invalidate(paymentsProvider);
     setState(() {
       _payments = payments;
     });
@@ -122,13 +214,21 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
 
   @override
   void dispose() {
+    _priceController.removeListener(_onPriceChanged);
     _priceController.dispose();
+    _paidAmountController.dispose();
+    _odometerStartController.dispose();
+    _odometerEndController.dispose();
+    _depositAmountController.dispose();
+    _deliveryLocationController.dispose();
+    _returnLocationController.dispose();
     super.dispose();
   }
 
   Future<void> _selectDate(BuildContext context, bool isCheckIn) async {
     final picked = await showDatePicker(
       context: context,
+      builder: buildBoutiFlowPicker,
       initialDate: isCheckIn ? _checkIn : _checkOut,
       firstDate: DateTime.now().subtract(const Duration(days: 365)),
       lastDate: DateTime.now().add(const Duration(days: 365)),
@@ -150,6 +250,7 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
   Future<void> _selectSingleDate(BuildContext context) async {
     final picked = await showDatePicker(
       context: context,
+      builder: buildBoutiFlowPicker,
       initialDate: _checkIn,
       firstDate: DateTime.now().subtract(const Duration(days: 365)),
       lastDate: DateTime.now().add(const Duration(days: 365)),
@@ -175,35 +276,104 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
   }
 
   Future<void> _selectTime(BuildContext context, bool isCheckIn) async {
-    final initialTime = TimeOfDay.fromDateTime(isCheckIn ? _checkIn : _checkOut);
-    final picked = await showTimePicker(
+    final l10n = context.l10n;
+    DateTime tempTime = isCheckIn ? _checkIn : _checkOut;
+
+    await showModalBottomSheet(
       context: context,
-      initialTime: initialTime,
+      backgroundColor: NeoBrutalistTheme.cream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        side: BorderSide(color: NeoBrutalistTheme.black, width: 3),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  isCheckIn ? l10n.upper('checkInTime') : l10n.upper('checkOutTime'),
+                  style: NeoBrutalistTheme.headlineMedium,
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  height: 180,
+                  decoration: BoxDecoration(
+                    color: NeoBrutalistTheme.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: NeoBrutalistTheme.black, width: 2),
+                  ),
+                  child: CupertinoTheme(
+                    data: const CupertinoThemeData(
+                      textTheme: CupertinoTextThemeData(
+                        dateTimePickerTextStyle: TextStyle(
+                          color: NeoBrutalistTheme.black,
+                          fontSize: 20,
+                        ),
+                      ),
+                    ),
+                    child: CupertinoDatePicker(
+                      mode: CupertinoDatePickerMode.time,
+                      use24hFormat: true,
+                      initialDateTime: tempTime,
+                      onDateTimeChanged: (dateTime) {
+                        tempTime = dateTime;
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      if (isCheckIn) {
+                        _checkIn = DateTime(
+                          _checkIn.year,
+                          _checkIn.month,
+                          _checkIn.day,
+                          tempTime.hour,
+                          tempTime.minute,
+                        );
+                        if (_checkOut.isBefore(_checkIn) || _checkOut.isAtSameMomentAs(_checkIn)) {
+                          _checkOut = _checkIn.add(const Duration(hours: 2));
+                        }
+                      } else {
+                        _checkOut = DateTime(
+                          _checkOut.year,
+                          _checkOut.month,
+                          _checkOut.day,
+                          tempTime.hour,
+                          tempTime.minute,
+                        );
+                      }
+                    });
+                    Navigator.pop(context);
+                  },
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    decoration: BoxDecoration(
+                      color: NeoBrutalistTheme.yellow,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: NeoBrutalistTheme.black, width: 3),
+                      boxShadow: NeoBrutalistTheme.brutalistShadowSmall,
+                    ),
+                    child: Center(
+                      child: Text(
+                        l10n.upper('save'),
+                        style: NeoBrutalistTheme.titleMedium,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
-    if (picked != null) {
-      setState(() {
-        if (isCheckIn) {
-          _checkIn = DateTime(
-            _checkIn.year,
-            _checkIn.month,
-            _checkIn.day,
-            picked.hour,
-            picked.minute,
-          );
-          if (_checkOut.isBefore(_checkIn) || _checkOut.isAtSameMomentAs(_checkIn)) {
-            _checkOut = _checkIn.add(const Duration(hours: 2));
-          }
-        } else {
-          _checkOut = DateTime(
-            _checkOut.year,
-            _checkOut.month,
-            _checkOut.day,
-            picked.hour,
-            picked.minute,
-          );
-        }
-      });
-    }
   }
 
   Future<void> _showAddRoomDialog(BuildContext context, WidgetRef ref) async {
@@ -327,6 +497,74 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
     }
   }
 
+  Future<void> _pickDeadline(bool hold) async {
+    final now = DateTime.now();
+    final previous = hold ? _holdUntil : _paymentDueAt;
+    final first = DateUtils.dateOnly(now);
+    final last = DateTime(now.year + 3, now.month, now.day);
+    final date = await showDatePicker(
+      context: context,
+      builder: buildBoutiFlowPicker,
+      firstDate: first,
+      lastDate: last,
+      initialDate: previous != null && !previous.isBefore(first) && !previous.isAfter(last)
+          ? previous
+          : now,
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      builder: buildBoutiFlowPicker,
+      initialTime: TimeOfDay.fromDateTime(previous ?? now.add(const Duration(hours: 1))),
+    );
+    if (time == null || !mounted) return;
+    final deadline = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    if (!deadline.isAfter(DateTime.now())) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.t('deadlineFuture'))),
+      );
+      return;
+    }
+    await notificationServiceProvider.requestPermissions();
+    if (!mounted) return;
+    setState(() {
+      if (hold) {
+        _holdUntil = deadline;
+      } else {
+        _paymentDueAt = deadline;
+      }
+    });
+  }
+
+  Widget _deadlineField(bool hold) {
+    final l10n = context.l10n;
+    final date = hold ? _holdUntil : _paymentDueAt;
+    return Material(
+      type: MaterialType.transparency,
+      child: ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(hold ? Icons.hourglass_bottom : Icons.notifications_outlined, color: Colors.black87),
+        title: Text(l10n.t(hold ? 'bookingHoldUntil' : 'bookingPaymentDue'), style: NeoBrutalistTheme.bodyMedium),
+        subtitle: date == null ? null : Text(
+          DateFormat.yMMMd(l10n.locale.languageCode).add_jm().format(date),
+          style: NeoBrutalistTheme.bodyMedium,
+        ),
+        onTap: () => _pickDeadline(hold),
+        trailing: date == null ? null : IconButton(
+          tooltip: l10n.t(hold ? 'confirmHold' : 'removePaymentDeadline'),
+          icon: Icon(hold ? Icons.check : Icons.clear, color: Colors.black87),
+          onPressed: () => setState(() {
+            if (hold) {
+              _holdUntil = null;
+            } else {
+              _paymentDueAt = null;
+            }
+          }),
+        ),
+      ),
+    );
+  }
+
   Future<void> _submit() async {
     final l10n = context.l10n;
     if (_formKey.currentState!.validate() &&
@@ -336,6 +574,18 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
       try {
         final service = ref.read(boutiFlowServiceProvider);
         final price = double.tryParse(_priceController.text);
+        final bookings = await ref.read(bookingsProvider.future);
+
+        if (!mounted) return;
+        if (_holdUntil != null && _status == BookingStatus.reserved &&
+            (_loadedBooking?.holdUntil != _holdUntil) &&
+            !_holdUntil!.isAfter(DateTime.now())) {
+          setState(() => _isLoading = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(l10n.t('deadlineFuture'))),
+          );
+          return;
+        }
 
         // 1. Time range check (check-out must be after check-in)
         if (_checkOut.isBefore(_checkIn) || _checkOut.isAtSameMomentAs(_checkIn)) {
@@ -344,28 +594,6 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(l10n.t('invalidTimeRange')),
-                backgroundColor: NeoBrutalistTheme.red,
-              ),
-            );
-          }
-          return;
-        }
-
-        // 2. Conflict/overlap validation
-        final bookings = await ref.read(bookingsProvider.future);
-        final hasConflict = bookings.any((b) =>
-            b.room.id == _selectedRoomId &&
-            b.id != widget.bookingId &&
-            b.status != BookingStatus.cancelled &&
-            _checkIn.isBefore(b.checkOut) &&
-            _checkOut.isAfter(b.checkIn));
-
-        if (hasConflict) {
-          setState(() => _isLoading = false);
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(l10n.t('bookingOverlapConflict')),
                 backgroundColor: NeoBrutalistTheme.red,
               ),
             );
@@ -400,13 +628,46 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
             status: _status, // Update status
             source: _source, // Update source
             isHourly: _isHourly, // Update isHourly
+            holdUntil: _holdUntil,
+            paymentDueAt: _paymentDueAt,
+            clearHold: _holdUntil == null || _status != BookingStatus.reserved,
+            clearPaymentDue: _paymentDueAt == null,
+            odometerStart: double.tryParse(_odometerStartController.text),
+            odometerEnd: double.tryParse(_odometerEndController.text),
+            fuelLevel: _fuelLevel,
+            fuelLevelReturn: _fuelLevelReturn,
+            depositAmount: double.tryParse(_depositAmountController.text),
+            deliveryLocation: _deliveryLocationController.text.trim(),
+            returnLocation: _returnLocationController.text.trim(),
           );
 
           await service.updateBooking(updated);
+
+          if (_status == BookingStatus.checkedOut) {
+            await ref.read(roomControllerProvider.notifier).updateCleaningStatus(
+                  _selectedRoomId!,
+                  CleaningStatus.dirty,
+                );
+          }
+
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(l10n.t('bookingUpdated'))),
-            );
+            if (_status == BookingStatus.checkedOut && original.status != BookingStatus.checkedOut) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    l10n.tf('checkOutSuccessMessage', {'room': original.room.name}),
+                  ),
+                ),
+              );
+            } else if (_status == BookingStatus.checkedIn && original.status != BookingStatus.checkedIn) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(l10n.t('checkedIn'))),
+              );
+            } else {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(l10n.t('bookingUpdated'))),
+              );
+            }
           }
         } else {
           // Create - Check booking limit first
@@ -414,23 +675,20 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
           final userPlan = user?.plan ?? PlanType.free;
           final totalBookings = bookings.length;
 
+          // Fallback: the limit is normally enforced before the form opens
+          // (see openNewBookingForm).
           if (!PlanLimits.canAddBooking(userPlan, totalBookings)) {
             setState(() => _isLoading = false);
-            if (mounted) {
-              UpgradePrompt.show(
-                context,
-                feature: l10n.t('roomLimitFeature'),
-                message: l10n.tf(
-                  'freePlanBookingLimit',
-                  {'count': PlanLimits.freeMaxBookingsTotal},
-                ),
-              );
-            }
+            if (mounted) showBookingLimitReached(context);
             return;
           }
 
           final hotelId = ref.read(appStateProvider).user?.hotelId ?? '';
+          final generatedBookingId = _uuid();
+          final paymentStatusVal = _paymentOption == 'full' ? 'paid' : (_paymentOption == 'partial' ? 'partial' : 'unpaid');
+
           await service.createBooking(
+            id: generatedBookingId,
             hotelId: hotelId,
             roomId: _selectedRoomId!,
             guestId: _selectedGuestId!,
@@ -438,16 +696,77 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
             checkOut: _checkOut,
             price: price,
             source: _source,
+            paymentStatus: paymentStatusVal,
             isHourly: _isHourly, // Create with isHourly
+            holdUntil: _holdUntil,
+            paymentDueAt: _paymentDueAt,
+            odometerStart: double.tryParse(_odometerStartController.text),
+            odometerEnd: double.tryParse(_odometerEndController.text),
+            fuelLevel: _fuelLevel,
+            fuelLevelReturn: _fuelLevelReturn,
+            depositAmount: double.tryParse(_depositAmountController.text),
+            deliveryLocation: _deliveryLocationController.text.trim(),
+            returnLocation: _returnLocationController.text.trim(),
           );
 
-          if (!ref.read(isProProvider)) {
-            InterstitialAdService.instance.showAd();
+          final paymentAmount = switch (_paymentOption) {
+            'full' => price ?? 0.0,
+            'partial' => double.tryParse(_paidAmountController.text) ?? 0.0,
+            _ => 0.0,
+          };
+          if (paymentAmount > 0) {
+            await service.createPayment(
+              bookingId: generatedBookingId,
+              amount: paymentAmount,
+              date: DateTime.now(),
+              method: _paymentMethod,
+              type: 'payment',
+            );
           }
 
+          // Notify ReviewService and PostHog
+          ReviewService.instance.notifyBookingSaved();
+          PosthogService.instance.capture('booking_created', properties: {
+            'entry_method': _messageApplied ? 'message' : widget.copyFrom == null ? 'manual' : 'copy',
+            'had_no_bookings': totalBookings == 0,
+          });
+
+          final isFirstBooking = totalBookings == 0;
+          final isPro = ref.read(isProProvider);
+          // Offer the paywall once, right after the free user's first booking.
+          final showPaywall = await PaywallTriggers.consumeFirstBookingPaywall(
+            isPremium: isPro,
+            isFirstBooking: isFirstBooking,
+          );
           if (mounted) {
+            final router = isFirstBooking ? GoRouter.maybeOf(context) : null;
+            if (showPaywall && router != null) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                router.push('/paywall');
+              });
+            }
+            final date = DateUtils.dateOnly(_checkIn);
+            final balance = max(0.0, (price ?? 0.0) - max(0.0, paymentAmount));
+            final currency = getCurrencySymbol(user?.currency ?? 'EUR');
+            final formattedBalance = NumberFormat.decimalPatternDigits(
+              locale: l10n.locale.languageCode,
+              decimalDigits: balance == balance.truncateToDouble() ? 0 : 2,
+            ).format(balance);
+            final message = l10n.t('bookingCreated');
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(l10n.t('bookingCreated'))),
+              SnackBar(
+                content: Text(
+                  isFirstBooking && price != null
+                      ? '$message\n${l10n.t('remaining')}: $formattedBalance $currency'
+                      : message,
+                ),
+                action: router != null
+                    ? SnackBarAction(
+                        label: l10n.t('calendar'),
+                        onPressed: () => router.go('/calendar', extra: date),
+                      )
+                    : null,
+              ),
             );
           }
         }
@@ -455,13 +774,52 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
         if (mounted) {
           context.pop();
           // Refresh bookings
+          ref.invalidate(paymentsProvider);
           ref.invalidate(bookingsProvider);
           ref.invalidate(dashboardProvider);
+          ref.invalidate(roomListProvider);
         }
       } catch (e) {
         if (mounted) {
+          String message = e.toString();
+          if (e is BookingValidationException) {
+            if (e.type == BookingValidationErrorType.invalidDateRange) {
+              message = l10n.t('bookingInvalidDateRange');
+            } else if (e.type == BookingValidationErrorType.roomConflict) {
+              final b = e.conflictingBooking;
+              if (b != null) {
+                final df = DateFormat('dd.MM.yyyy');
+                final dates = '${df.format(b.checkIn)} - ${df.format(b.checkOut)}';
+                message = l10n.tf('bookingRoomConflict', {
+                  'room': b.room.name,
+                  'dates': dates,
+                  'guest': b.guest.name,
+                });
+              } else {
+                message = l10n.t('bookingRoomConflict');
+              }
+            } else if (e.type == BookingValidationErrorType.guestConflict) {
+              final b = e.conflictingBooking;
+              if (b != null) {
+                final df = DateFormat('dd.MM.yyyy');
+                final dates = '${df.format(b.checkIn)} - ${df.format(b.checkOut)}';
+                message = l10n.tf('bookingGuestConflict', {
+                  'room': b.room.name,
+                  'dates': dates,
+                  'guest': b.guest.name,
+                });
+              } else {
+                message = l10n.t('bookingGuestConflict');
+              }
+            }
+          } else {
+            message = l10n.tf('errorWithMessage', {'error': e});
+          }
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(l10n.tf('errorWithMessage', {'error': e}))),
+            SnackBar(
+              content: Text(message),
+              backgroundColor: NeoBrutalistTheme.red,
+            ),
           );
         }
       } finally {
@@ -507,6 +865,7 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
             .deleteBooking(widget.bookingId!);
         if (mounted) {
           context.pop();
+          ref.invalidate(paymentsProvider);
           ref.invalidate(bookingsProvider);
           ref.invalidate(dashboardProvider);
         }
@@ -521,6 +880,376 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
     }
   }
 
+  Future<void> _handleCheckIn() async {
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
+    setState(() {
+      _status = BookingStatus.checkedIn;
+    });
+
+    await _submit();
+  }
+
+  Future<void> _handleCheckOutFlow() async {
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+    final l10n = context.l10n;
+    final currencySymbol = getCurrencySymbol(ref.read(appStateProvider).user?.currency ?? 'EUR');
+    final total = double.tryParse(_priceController.text) ?? 0.0;
+    final paid = bookingIncomeTotal(_payments);
+    final balance = max(0.0, total - paid);
+
+    final roomsAsync = ref.read(roomsProvider);
+    final selectedRoom = roomsAsync.value == null
+        ? null
+        : roomsAsync.value!.firstWhereOrNull((r) => r.id == _selectedRoomId);
+    final isCaravan = selectedRoom?.isCaravan ?? false;
+
+    if (isCaravan) {
+      final startKm = double.tryParse(_odometerStartController.text) ?? 0.0;
+      final checkOdometerController = TextEditingController(text: _odometerEndController.text);
+      String tempFuelReturn = _fuelLevelReturn ?? 'fuelFull';
+      
+      final returnCheckConfirmed = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            backgroundColor: NeoBrutalistTheme.cream,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: NeoBrutalistTheme.black, width: 3),
+            ),
+            title: Text(
+              l10n.upper('caravanReturnCheck'),
+              style: NeoBrutalistTheme.titleLarge,
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${l10n.t('odometerStart')}: ${startKm.toStringAsFixed(0)} KM',
+                    style: NeoBrutalistTheme.bodyLarge.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: checkOdometerController,
+                    style: NeoBrutalistTheme.bodyLarge,
+                    keyboardType: TextInputType.number,
+                    decoration: _neoInputDecoration(l10n.t('odometerEnd')),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    l10n.t('fuelLevelReturn'),
+                    style: NeoBrutalistTheme.bodyMedium.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _buildFuelChipDialog(l10n, 'fuelEmpty', l10n.t('fuelEmpty'), tempFuelReturn, (val) {
+                        setDialogState(() {
+                          tempFuelReturn = val;
+                        });
+                      }),
+                      _buildFuelChipDialog(l10n, 'fuelQuarter', l10n.t('fuelQuarter'), tempFuelReturn, (val) {
+                        setDialogState(() {
+                          tempFuelReturn = val;
+                        });
+                      }),
+                      _buildFuelChipDialog(l10n, 'fuelHalf', l10n.t('fuelHalf'), tempFuelReturn, (val) {
+                        setDialogState(() {
+                          tempFuelReturn = val;
+                        });
+                      }),
+                      _buildFuelChipDialog(l10n, 'fuelFull', l10n.t('fuelFull'), tempFuelReturn, (val) {
+                        setDialogState(() {
+                          tempFuelReturn = val;
+                        });
+                      }),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(
+                  l10n.upper('cancel'),
+                  style: NeoBrutalistTheme.labelLarge.copyWith(color: NeoBrutalistTheme.grey),
+                ),
+              ),
+              GestureDetector(
+                onTap: () {
+                  final endKm = double.tryParse(checkOdometerController.text) ?? 0.0;
+                  if (endKm < startKm) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          l10n.t('uxOdometerEndBeforeStart'),
+                        ),
+                        backgroundColor: NeoBrutalistTheme.red,
+                      ),
+                    );
+                    return;
+                  }
+                  
+                  _odometerEndController.text = checkOdometerController.text;
+                  _fuelLevelReturn = tempFuelReturn;
+                  Navigator.pop(ctx, true);
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  decoration: NeoBrutalistTheme.cardDecoration(NeoBrutalistTheme.blue),
+                  child: Text(
+                    l10n.upper('confirm'),
+                    style: NeoBrutalistTheme.labelLarge.copyWith(color: NeoBrutalistTheme.white),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      
+      if (returnCheckConfirmed != true) {
+        return;
+      }
+    }
+
+    if (balance > 0) {
+      await showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: NeoBrutalistTheme.cream,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: NeoBrutalistTheme.black, width: 3),
+          ),
+          title: Text(
+            l10n.upper('checkOutPaymentTitle'),
+            style: NeoBrutalistTheme.titleLarge,
+          ),
+          content: Text(
+            l10n.tf('checkOutRemainingBalanceAlert', {
+                  'balance': balance.toStringAsFixed(0),
+                  'currency': currencySymbol,
+                }),
+            style: NeoBrutalistTheme.bodyLarge,
+          ),
+          actions: [
+            Column(
+              children: [
+                _buildDialogAction(
+                  ctx,
+                  label: l10n.t('collectCashAndCheckOut'),
+                  color: NeoBrutalistTheme.green,
+                  onTap: () => _completeCheckOut(balance, 'cash'),
+                ),
+                const SizedBox(height: 8),
+                _buildDialogAction(
+                  ctx,
+                  label: l10n.t('collectCardAndCheckOut'),
+                  color: NeoBrutalistTheme.blue,
+                  onTap: () => _completeCheckOut(balance, 'card'),
+                ),
+                const SizedBox(height: 8),
+                _buildDialogAction(
+                  ctx,
+                  label: l10n.t('collectTransferAndCheckOut'),
+                  color: NeoBrutalistTheme.purple,
+                  onTap: () => _completeCheckOut(balance, 'transfer'),
+                ),
+                const SizedBox(height: 8),
+                _buildDialogAction(
+                  ctx,
+                  label: l10n.t('checkOutWithoutPayment'),
+                  color: NeoBrutalistTheme.grey,
+                  onTap: () => _completeCheckOut(0.0, 'none'),
+                ),
+                const SizedBox(height: 12),
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text(
+                    l10n.upper('cancel'),
+                    style: NeoBrutalistTheme.labelLarge.copyWith(color: NeoBrutalistTheme.black),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    } else {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: NeoBrutalistTheme.cream,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: NeoBrutalistTheme.black, width: 3),
+          ),
+          title: Text(
+            l10n.upper('checkOutTitle'),
+            style: NeoBrutalistTheme.titleLarge,
+          ),
+          content: Text(
+            l10n.t('checkOutConfirmDescription'),
+            style: NeoBrutalistTheme.bodyLarge,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(
+                l10n.upper('cancel'),
+                style: NeoBrutalistTheme.labelLarge.copyWith(color: NeoBrutalistTheme.grey),
+              ),
+            ),
+            GestureDetector(
+              onTap: () => Navigator.pop(ctx, true),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                decoration: NeoBrutalistTheme.cardDecoration(NeoBrutalistTheme.red),
+                child: Text(
+                  l10n.upper('checkOut'),
+                  style: NeoBrutalistTheme.labelLarge.copyWith(color: NeoBrutalistTheme.white),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+      if (confirm == true) {
+        await _completeCheckOut(0.0, 'none');
+      }
+    }
+  }
+
+  Widget _buildDialogAction(
+    BuildContext ctx, {
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: () {
+        Navigator.pop(ctx);
+        onTap();
+      },
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: NeoBrutalistTheme.buttonDecoration(color),
+        child: Center(
+          child: Text(
+            label.toUpperCase(),
+            style: NeoBrutalistTheme.labelLarge.copyWith(
+              color: color == NeoBrutalistTheme.grey ? NeoBrutalistTheme.black : NeoBrutalistTheme.white,
+              fontSize: 12,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _completeCheckOut(double paymentAmount, String paymentMethod) async {
+    setState(() => _isLoading = true);
+    try {
+      final service = ref.read(boutiFlowServiceProvider);
+
+      if (paymentAmount > 0 && paymentMethod != 'none') {
+        await service.createPayment(
+          bookingId: widget.bookingId!,
+          amount: paymentAmount,
+          date: DateTime.now(),
+          method: paymentMethod,
+          type: 'payment',
+        );
+      }
+
+      setState(() {
+        _status = BookingStatus.checkedOut;
+      });
+
+      await _submit();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString()), backgroundColor: NeoBrutalistTheme.red),
+        );
+      }
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _prepareFromMessage() async {
+    final currency = ref.read(appStateProvider).user?.currency ?? 'EUR';
+    final draft = await showModalBottomSheet<BookingMessageDraft>(
+      context: context, isScrollControlled: true, useSafeArea: true,
+      builder: (_) => BookingMessageSheet(currency: currency),
+    );
+    if (!mounted || draft == null) return;
+    final guests = ref.read(futureGuestsProvider).value ?? <Guest>[];
+    final matches = guests.where((g) => g.name.trim().toLowerCase() == draft.guestName?.trim().toLowerCase()).toList();
+    setState(() {
+      _messageApplied = true;
+      if (draft.guestName != null) {
+        _selectedGuestId = matches.length == 1 ? matches.single.id : null;
+        _suggestedGuestName = matches.length == 1 ? null : draft.guestName;
+      }
+      _suggestedGuestPhone = draft.phone;
+      if (draft.guestName == null && draft.phone != null) {
+        // No name, but a phone number: match an existing guest by phone or
+        // offer to create one pre-filled with the number.
+        final digits = draft.phone!.replaceAll(RegExp(r'\D'), '');
+        final byPhone = guests.where((g) {
+          final p = (g.phone ?? '').replaceAll(RegExp(r'\D'), '');
+          return p.isNotEmpty && digits.isNotEmpty &&
+              (p.endsWith(digits.substring(max(0, digits.length - 10))));
+        }).toList();
+        if (byPhone.length == 1) {
+          _selectedGuestId = byPhone.single.id;
+        } else {
+          _suggestedGuestName = '';
+        }
+      }
+      if (draft.checkIn != null && draft.checkOut != null) {
+        _checkIn = draft.checkIn!;
+        _checkOut = draft.checkOut!;
+        _isHourly = false;
+      }
+      if (draft.total != null && draft.currency == currency.toUpperCase()) {
+        _priceController.text = draft.total!.toStringAsFixed(2);
+      }
+    });
+    PosthogService.instance.capture('booking_message_applied', properties: {
+      'has_dates': draft.checkIn != null,
+      'has_total': draft.total != null && draft.currency == currency.toUpperCase(),
+    });
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.t('messageBookingImported'))));
+  }
+
+  Future<void> _addSuggestedGuest() async {
+    final id = await Navigator.push<String>(context, MaterialPageRoute(
+      builder: (_) => GuestFormScreen(
+        initialName: _suggestedGuestName,
+        initialPhone: _suggestedGuestPhone,
+      ),
+    ));
+    ref.invalidate(futureGuestsProvider);
+    if (!mounted || id == null) return;
+    await ref.read(futureGuestsProvider.future);
+    if (mounted) setState(() { _selectedGuestId = id; _suggestedGuestName = null; _suggestedGuestPhone = null; });
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -528,13 +1257,33 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
         getCurrencySymbol(ref.watch(appStateProvider).user?.currency ?? 'EUR');
     final guestsAsync = ref.watch(futureGuestsProvider);
     final roomsAsync = ref.watch(roomsProvider); // Use the shared provider
+    final selectedRoom = roomsAsync.value == null
+        ? null
+        : roomsAsync.value!.firstWhereOrNull((r) => r.id == _selectedRoomId);
+    final isCaravan = selectedRoom?.isCaravan ?? false;
 
     return Scaffold(
       backgroundColor: NeoBrutalistTheme.cream,
       appBar: AppBar(
+        systemOverlayStyle: const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.dark,
+          statusBarBrightness: Brightness.light,
+          systemNavigationBarColor: NeoBrutalistTheme.cream,
+          systemNavigationBarIconBrightness: Brightness.dark,
+        ),
         backgroundColor: NeoBrutalistTheme.cream,
         foregroundColor: NeoBrutalistTheme.black,
+        iconTheme: const IconThemeData(color: NeoBrutalistTheme.black),
+        leading: Navigator.canPop(context)
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back_rounded, color: NeoBrutalistTheme.black),
+                onPressed: () => Navigator.maybePop(context),
+              )
+            : null,
         elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
         title: Text(
           widget.bookingId != null
               ? l10n.upper('editBookingTitle')
@@ -543,6 +1292,12 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
         ),
         actions: [
           if (widget.bookingId != null) ...[
+            if (_loadedBooking != null)
+              IconButton(
+                icon: const Icon(Icons.copy_outlined),
+                tooltip: l10n.t('copyBooking'),
+                onPressed: _isLoading ? null : () => openNewBookingForm(context, ref, extra: {'copyFrom': _loadedBooking}),
+              ),
             IconButton(
               icon: const Icon(Icons.picture_as_pdf),
               tooltip: l10n.t('exportPdf'),
@@ -555,19 +1310,97 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
           ],
         ],
       ),
-      bottomNavigationBar: !ref.watch(isProProvider)
-          ? const SafeArea(
-              top: false,
-              child: BannerAdWidget(),
-            )
-          : null,
-      body: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            children: [
-              // === GUEST & ROOM SECTION ===
+      // No banner here: this is a data-entry screen.
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            if (widget.bookingId == null) ...[
+              OutlinedButton.icon(
+                key: const Key('prepareBookingMessage'),
+                onPressed: _isLoading ? null : _prepareFromMessage,
+                icon: const Icon(Icons.content_paste_go),
+                label: Text(l10n.t('messageBookingTitle')),
+              ),
+              if (_suggestedGuestName != null) Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${l10n.t('messageBookingGuest')}: ${[
+                    _suggestedGuestName!,
+                    if (_suggestedGuestPhone != null) _suggestedGuestPhone!,
+                  ].where((part) => part.trim().isNotEmpty).join(' · ')}'),
+                  TextButton.icon(onPressed: _addSuggestedGuest,
+                    icon: const Icon(Icons.person_add), label: Text(l10n.t('addGuest'))),
+                ]),
+              ),
+              const SizedBox(height: 12),
+            ],
+            // === QUICK ACTIONS / STATUS UPDATE SECTION ===
+            if (widget.bookingId != null && _holdUntil == null && (_status == BookingStatus.reserved || _status == BookingStatus.checkedIn)) ...[
+              NeoCard(
+                color: _status == BookingStatus.reserved ? NeoBrutalistTheme.blue : NeoBrutalistTheme.orange,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.upper('quickActions'),
+                      style: NeoBrutalistTheme.titleMedium.copyWith(
+                        color: _status == BookingStatus.reserved ? NeoBrutalistTheme.white : NeoBrutalistTheme.black,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    if (_status == BookingStatus.reserved)
+                      GestureDetector(
+                        onTap: _handleCheckIn,
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          decoration: NeoBrutalistTheme.buttonDecoration(NeoBrutalistTheme.green),
+                          child: Center(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.login_rounded, color: NeoBrutalistTheme.white),
+                                const SizedBox(width: 8),
+                                Text(
+                                  l10n.upper('checkIn'),
+                                  style: NeoBrutalistTheme.titleMedium.copyWith(color: NeoBrutalistTheme.white),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (_status == BookingStatus.checkedIn)
+                      GestureDetector(
+                        onTap: _handleCheckOutFlow,
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          decoration: NeoBrutalistTheme.buttonDecoration(NeoBrutalistTheme.red),
+                          child: Center(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.logout_rounded, color: NeoBrutalistTheme.white),
+                                const SizedBox(width: 8),
+                                Text(
+                                  l10n.upper('checkOut'),
+                                  style: NeoBrutalistTheme.titleMedium.copyWith(color: NeoBrutalistTheme.white),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+            // === GUEST & ROOM SECTION ===
               NeoCard(
                 color: NeoBrutalistTheme.white,
                 padding: const EdgeInsets.all(16),
@@ -903,6 +1736,71 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                 ),
               ),
               const SizedBox(height: 16),
+              if (isCaravan) ...[
+                NeoCard(
+                  color: NeoBrutalistTheme.white,
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.upper('caravanDetails'),
+                        style: NeoBrutalistTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: _deliveryLocationController,
+                        style: NeoBrutalistTheme.bodyLarge,
+                        decoration: _neoInputDecoration(l10n.t('deliveryLocation')),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: _returnLocationController,
+                        style: NeoBrutalistTheme.bodyLarge,
+                        decoration: _neoInputDecoration(l10n.t('returnLocation')),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _depositAmountController,
+                              style: NeoBrutalistTheme.bodyLarge,
+                              keyboardType: TextInputType.number,
+                              decoration: _neoInputDecoration('${l10n.t('depositAmount')} ($currencySymbol)'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextField(
+                              controller: _odometerStartController,
+                              style: NeoBrutalistTheme.bodyLarge,
+                              keyboardType: TextInputType.number,
+                              decoration: _neoInputDecoration(l10n.t('odometerStart')),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        l10n.t('fuelLevel'),
+                        style: NeoBrutalistTheme.bodyMedium.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _buildFuelChip(context, l10n, 'fuelEmpty', l10n.t('fuelEmpty'), true),
+                          _buildFuelChip(context, l10n, 'fuelQuarter', l10n.t('fuelQuarter'), true),
+                          _buildFuelChip(context, l10n, 'fuelHalf', l10n.t('fuelHalf'), true),
+                          _buildFuelChip(context, l10n, 'fuelFull', l10n.t('fuelFull'), true),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
 
               // === DETAILS SECTION ===
               NeoCard(
@@ -933,6 +1831,14 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                       ),
                       const SizedBox(height: 16),
                     ],
+
+                    if (_status == BookingStatus.reserved) ...[
+                      _deadlineField(true),
+                      if (_holdUntil != null)
+                        Text(l10n.t('holdKeepsDates'), style: NeoBrutalistTheme.bodyMedium),
+                    ],
+                    if (_status != BookingStatus.cancelled) _deadlineField(false),
+                    const SizedBox(height: 12),
 
                     // Source
                     DropdownButtonFormField<String>(
@@ -974,6 +1880,149 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                 ),
               ),
               const SizedBox(height: 16),
+
+              // === PAYMENT OPTIONS SECTION (only for create mode) ===
+              if (widget.bookingId == null) ...[
+                NeoCard(
+                  color: NeoBrutalistTheme.white,
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(l10n.upper('paymentOption'),
+                          style: NeoBrutalistTheme.labelLarge),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        value: _paymentOption,
+                        style: NeoBrutalistTheme.bodyLarge,
+                        decoration: _neoInputDecoration(l10n.t('paymentOption')),
+                        dropdownColor: NeoBrutalistTheme.white,
+                        focusColor: Colors.transparent,
+                        items: [
+                          DropdownMenuItem(
+                              value: 'later',
+                              child: Text(l10n.t('payLater'))),
+                          DropdownMenuItem(
+                              value: 'full',
+                              child: Text(l10n.t('payFull'))),
+                          DropdownMenuItem(
+                              value: 'partial',
+                              child: Text(l10n.t('payPartial'))),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() {
+                              _paymentOption = val;
+                              if (val == 'full') {
+                                _paidAmountController.clear();
+                              }
+                            });
+                          }
+                        },
+                      ),
+                      if (_paymentOption != 'later') ...[
+                        const SizedBox(height: 16),
+                        Text(l10n.t('paymentMethodLabel'),
+                            style: NeoBrutalistTheme.labelLarge),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            _PaymentMethodChip(
+                              label: l10n.t('cash'),
+                              icon: Icons.money_rounded,
+                              isSelected: _paymentMethod == 'cash',
+                              color: NeoBrutalistTheme.green,
+                              onTap: () {
+                                FocusScope.of(context).unfocus();
+                                setState(() => _paymentMethod = 'cash');
+                              },
+                            ),
+                            _PaymentMethodChip(
+                              label: l10n.t('card'),
+                              icon: Icons.credit_card_rounded,
+                              isSelected: _paymentMethod == 'card',
+                              color: NeoBrutalistTheme.blue,
+                              onTap: () {
+                                FocusScope.of(context).unfocus();
+                                setState(() => _paymentMethod = 'card');
+                              },
+                            ),
+                            _PaymentMethodChip(
+                              label: l10n.t('bankTransfer'),
+                              icon: Icons.account_balance_rounded,
+                              isSelected: _paymentMethod == 'transfer',
+                              color: NeoBrutalistTheme.purple,
+                              onTap: () {
+                                FocusScope.of(context).unfocus();
+                                setState(() => _paymentMethod = 'transfer');
+                              },
+                            ),
+                          ],
+                        ),
+                        if (_paymentOption == 'full') ...[
+                          const SizedBox(height: 12),
+                          Builder(
+                            builder: (context) {
+                              final total = double.tryParse(_priceController.text) ?? 0.0;
+                              return Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: NeoBrutalistTheme.yellow.withOpacity(0.15),
+                                  border: Border.all(color: NeoBrutalistTheme.black, width: 1.5),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      l10n.locale.languageCode == 'tr' ? 'Tahsil Edilecek Tutar:' : 'Amount to Charge:',
+                                      style: NeoBrutalistTheme.bodyMedium,
+                                    ),
+                                    Text(
+                                      '${total.toStringAsFixed(0)} $currencySymbol',
+                                      style: NeoBrutalistTheme.titleMedium,
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                        if (_paymentOption == 'partial') ...[
+                          const SizedBox(height: 16),
+                          TextFormField(
+                            controller: _paidAmountController,
+                            style: NeoBrutalistTheme.bodyLarge,
+                            decoration: _neoInputDecoration(l10n.t('paidAmount')).copyWith(
+                              prefixText: '$currencySymbol ',
+                            ),
+                            keyboardType: TextInputType.number,
+                            validator: (val) {
+                              if (_paymentOption == 'partial') {
+                                if (val == null || val.trim().isEmpty) {
+                                  return l10n.t('uxPaymentAmountRequired');
+                                }
+                                final amt = double.tryParse(val);
+                                if (amt == null || amt <= 0) {
+                                  return l10n.t('uxPaymentAmountInvalid');
+                                }
+                                final totalVal = double.tryParse(_priceController.text) ?? 0.0;
+                                if (amt > totalVal) {
+                                  return l10n.t('uxPaymentExceedsTotal');
+                                }
+                              }
+                              return null;
+                            },
+                          ),
+                        ],
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
 
               // === PAYMENTS SECTION (only for edit) ===
               if (widget.bookingId != null) ...[
@@ -1061,8 +2110,8 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                           final total =
                               double.tryParse(_priceController.text) ?? 0.0;
                           final paid =
-                              _payments.fold(0.0, (sum, p) => sum + p.amount);
-                          final balance = total - paid;
+                              bookingIncomeTotal(_payments);
+                          final balance = max(0.0, total - paid);
                           return Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
@@ -1077,12 +2126,12 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
-                                    '${l10n.t('paid')}: ${paid.toStringAsFixed(0)} $currencySymbol',
+                                    '${l10n.t('paid')}: ${paid.toStringAsFixed(2)} $currencySymbol',
                                     style: NeoBrutalistTheme.bodyMedium
                                         .copyWith(
                                             color: NeoBrutalistTheme.white)),
                                 Text(
-                                  '${l10n.t('remaining')}: ${balance.toStringAsFixed(0)} $currencySymbol',
+                                  '${l10n.t('remaining')}: ${balance.toStringAsFixed(2)} $currencySymbol',
                                   style: NeoBrutalistTheme.titleMedium
                                       .copyWith(color: NeoBrutalistTheme.white),
                                 ),
@@ -1090,6 +2139,13 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                             ),
                           );
                         },
+                      ),
+                      Builder(
+                        builder: (anchor) => TextButton.icon(
+                          icon: const Icon(Icons.ios_share),
+                          label: Text(l10n.t('sharePaymentReminder')),
+                          onPressed: () => _shareSavedPaymentReminder(anchor),
+                        ),
                       ),
                     ],
                   ),
@@ -1126,8 +2182,7 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
             ],
           ),
         ),
-      ),
-    );
+      );
   }
 
   String _statusLabel(BookingStatus status, AppLocalizations l10n) {
@@ -1174,6 +2229,33 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
         return NeoBrutalistTheme.purple;
       default:
         return NeoBrutalistTheme.grey;
+    }
+  }
+
+  Future<void> _shareSavedPaymentReminder(BuildContext anchor) async {
+    final user = ref.read(appStateProvider).user;
+    if (user == null) return;
+    try {
+      final service = ref.read(boutiFlowServiceProvider);
+      final bookings = await service.fetchBookings(user.hotelId);
+      final booking = bookings.firstWhereOrNull((item) => item.id == widget.bookingId);
+      if (booking == null || !anchor.mounted) return;
+      final payments = await service.fetchPayments(booking.id);
+      if (!anchor.mounted) return;
+      final balance = outstandingBookingBalance(booking, payments);
+      if (balance > 0) {
+        await sharePaymentReminder(anchor, booking, balance, user.currency);
+      } else {
+        ScaffoldMessenger.of(anchor).showSnackBar(
+          SnackBar(content: Text(anchor.l10n.t('noOutstandingPayments'))),
+        );
+      }
+    } catch (_) {
+      if (anchor.mounted) {
+        ScaffoldMessenger.of(anchor).showSnackBar(
+          SnackBar(content: Text(anchor.l10n.t('errorLoadingFinancialData'))),
+        );
+      }
     }
   }
 
@@ -1282,10 +2364,6 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                         type: 'payment',
                       );
 
-                  if (!ref.read(isProProvider)) {
-                    InterstitialAdService.instance.showAd();
-                  }
-
                   if (mounted) {
                     Navigator.pop(ctx);
                     _loadPayments();
@@ -1366,7 +2444,11 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
 
       final hotelProfile = UserProfile(
         hotelId: userRow?.hotelId ?? '',
-        email: userRow?.email ?? 'hotel@example.com',
+        // Never print placeholder/social-login addresses on an invoice.
+        email: invoiceContactEmail([
+          userRow?.email,
+          ref.read(appStateProvider).user?.email,
+        ]),
         displayName: 'Owner',
         hotelName: (await db.select(db.hotels).getSingleOrNull())?.name ??
             l10n.t('appName'),
@@ -1378,10 +2460,48 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
 
       final pdfService = PdfService();
       if (isInvoice) {
-        await pdfService.generateInvoice(booking, hotelProfile, l10n);
+        final rsOrdersRaw = await (db.select(db.roomServiceOrders)
+              ..where((t) =>
+                  t.roomId.equals(booking.room.id) &
+                  t.createdAt.isBiggerOrEqualValue(booking.checkIn) &
+                  t.createdAt.isSmallerOrEqualValue(booking.checkOut) &
+                  t.status.equals('delivered')))
+            .get();
+
+        final rsOrders = rsOrdersRaw.map((o) => RoomServiceOrder(
+          id: o.id,
+          hotelId: o.hotelId,
+          roomId: o.roomId,
+          itemName: o.itemName,
+          quantity: o.quantity,
+          price: o.price,
+          notes: o.notes,
+          status: RoomServiceStatus.delivered,
+          createdAt: o.createdAt,
+        )).toList();
+
+        final paymentsRaw = await (db.select(db.payments)
+              ..where((t) => t.bookingId.equals(booking.id)))
+            .get();
+
+        final payments = paymentsRaw.map((p) => Payment(
+          id: p.id,
+          bookingId: p.bookingId,
+          amount: p.amount,
+          date: p.date,
+          method: p.method,
+          type: p.type,
+          notes: p.notes,
+          updatedAt: p.updatedAt,
+        )).toList();
+
+        await pdfService.generateInvoice(booking, hotelProfile, l10n, rsOrders, payments: payments);
       } else {
         await pdfService.generateConfirmation(booking, hotelProfile, l10n);
       }
+
+      // Notify ReviewService
+      ReviewService.instance.notifyPdfExported();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1392,14 +2512,90 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
       if (mounted) setState(() => _isLoading = false);
     }
   }
+
+  Widget _buildFuelChip(BuildContext context, AppLocalizations l10n, String value, String label, bool isDelivery) {
+    final selectedValue = isDelivery ? _fuelLevel : _fuelLevelReturn;
+    final isSelected = selectedValue == value;
+    final color = isSelected ? NeoBrutalistTheme.blue : NeoBrutalistTheme.white;
+    final textColor = isSelected ? NeoBrutalistTheme.white : NeoBrutalistTheme.black;
+
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          setState(() {
+            if (isDelivery) {
+              _fuelLevel = value;
+            } else {
+              _fuelLevelReturn = value;
+            }
+          });
+        },
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 4),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: NeoBrutalistTheme.black, width: 2),
+            boxShadow: isSelected
+                ? []
+                : const [
+                    BoxShadow(
+                      color: NeoBrutalistTheme.black,
+                      offset: Offset(2, 2),
+                      blurRadius: 0,
+                    ),
+                  ],
+          ),
+          child: Center(
+            child: Text(
+              label,
+              style: NeoBrutalistTheme.labelLarge.copyWith(color: textColor, fontSize: 12),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFuelChipDialog(AppLocalizations l10n, String value, String label, String selectedValue, ValueChanged<String> onTap) {
+    final isSelected = selectedValue == value;
+    final color = isSelected ? NeoBrutalistTheme.blue : NeoBrutalistTheme.white;
+    final textColor = isSelected ? NeoBrutalistTheme.white : NeoBrutalistTheme.black;
+
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => onTap(value),
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 2),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: NeoBrutalistTheme.black, width: 2),
+            boxShadow: isSelected
+                ? []
+                : const [
+                    BoxShadow(
+                      color: NeoBrutalistTheme.black,
+                      offset: Offset(2, 2),
+                      blurRadius: 0,
+                    ),
+                  ],
+          ),
+          child: Center(
+            child: Text(
+              label,
+              style: NeoBrutalistTheme.labelLarge.copyWith(color: textColor, fontSize: 10),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-// Temporary providers for this screen
-final futureGuestsProvider = FutureProvider<List<Guest>>((ref) async {
-  final user = ref.read(appStateProvider).user;
-  if (user == null) return <Guest>[];
-  return ref.read(boutiFlowServiceProvider).fetchGuests(user.hotelId);
-});
+final futureGuestsProvider = guestsProvider;
 
 class _PaymentMethodChip extends StatelessWidget {
   const _PaymentMethodChip({

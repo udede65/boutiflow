@@ -8,9 +8,11 @@ import '../features/onboarding/onboarding_wizard.dart';
 import '../features/onboarding/onboarding_screen.dart';
 import '../features/splash/splash_screen.dart';
 import '../features/bookings/bookings_page.dart';
+import '../core/models/entities.dart' show Booking;
 import '../features/bookings/booking_form_screen.dart';
 import '../features/calendar/calendar_page.dart';
 import '../features/dashboard/dashboard_page.dart';
+import '../features/dashboard/today_tasks_page.dart';
 import '../features/finance/payments_page.dart';
 import '../features/guests/guests_page.dart';
 import '../features/guests/guest_form_screen.dart';
@@ -21,10 +23,13 @@ import '../features/reports/analytics_page.dart';
 import '../features/settings/settings_page.dart';
 import '../features/settings/hotel_info_page.dart';
 import '../features/settings/room_types_page.dart';
+import '../features/settings/booking_channels_page.dart';
 import '../features/shell/app_shell.dart';
 import '../features/paywall/paywall_page.dart';
 import '../features/housekeeping/housekeeping_page.dart';
+import '../features/room_service/room_service_page.dart';
 import '../state/app_state.dart';
+import 'package:posthog_flutter/posthog_flutter.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final notifier = _GoRouterNotifier(ref);
@@ -32,6 +37,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/splash',
     refreshListenable: notifier,
+    observers: [PosthogObserver()],
     redirect: (context, state) {
       final appState = ref.read(appStateProvider);
       final isAuthenticated = appState.isAuthenticated;
@@ -58,7 +64,13 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // 2. If language IS selected and we are on language selection, let the
       // screen decide whether the next step is onboarding, login, or dashboard.
-      if (isLanguageSelection) return null;
+      // But if they are authenticated, go directly to dashboard.
+      if (isLanguageSelection) {
+        if (isAuthenticated) {
+          return '/dashboard';
+        }
+        return null;
+      }
 
       // 3. If not authenticated, go to login (unless already there, signing up,
       // or in the onboarding intro)
@@ -105,19 +117,24 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state, navigationShell) =>
             AppShell(navigationShell: navigationShell),
         branches: [
-          StatefulShellBranch(routes: [
+          StatefulShellBranch(observers: [PosthogObserver()], routes: [
             GoRoute(
               path: '/dashboard',
               builder: (context, state) => const DashboardPage(),
             ),
           ]),
-          StatefulShellBranch(routes: [
+          StatefulShellBranch(observers: [PosthogObserver()], routes: [
             GoRoute(
               path: '/calendar',
-              builder: (context, state) => const CalendarPage(),
+              builder: (context, state) {
+                final date = state.extra;
+                return CalendarPage(
+                  initialDate: date is DateTime ? date : null,
+                );
+              },
             ),
           ]),
-          StatefulShellBranch(routes: [
+          StatefulShellBranch(observers: [PosthogObserver()], routes: [
             GoRoute(
               path: '/guests',
               builder: (context, state) => const GuestsPage(),
@@ -135,7 +152,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               ],
             ),
           ]),
-          StatefulShellBranch(routes: [
+          StatefulShellBranch(observers: [PosthogObserver()], routes: [
             GoRoute(
               path: '/settings',
               builder: (context, state) => const SettingsPage(),
@@ -148,10 +165,18 @@ final routerProvider = Provider<GoRouter>((ref) {
                   path: 'room-types',
                   builder: (context, state) => const RoomTypesPage(),
                 ),
+                GoRoute(
+                  path: 'booking-channels',
+                  builder: (context, state) => const BookingChannelsPage(),
+                ),
               ],
             ),
           ]),
         ],
+      ),
+      GoRoute(
+        path: '/today-tasks',
+        builder: (context, state) => const TodayTasksPage(),
       ),
       // Non-tab routes still inside the shell area but not in branches
       GoRoute(
@@ -165,6 +190,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               return BookingFormScreen(
                 initialRoomId: extra?['roomId'] as String?,
                 initialDate: extra?['date'] as DateTime?,
+                copyFrom: extra?['copyFrom'] as Booking?,
               );
             },
           ),
@@ -179,6 +205,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/housekeeping',
         builder: (context, state) => const HousekeepingPage(),
+      ),
+      GoRoute(
+        path: '/room-service',
+        builder: (context, state) => const RoomServicePage(),
       ),
       GoRoute(
         path: '/finance',

@@ -2,18 +2,29 @@ import 'package:url_launcher/url_launcher.dart';
 
 /// WhatsApp integration service for sending messages
 class WhatsAppService {
+  /// Normalize phone number for WhatsApp wa.me links
+  static String normalizePhoneForWhatsApp(String phone) {
+    var cleanPhone = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (cleanPhone.startsWith('0')) {
+      cleanPhone = cleanPhone.substring(1);
+    }
+    if (cleanPhone.length == 10) {
+      cleanPhone = '90$cleanPhone';
+    }
+    return cleanPhone;
+  }
+
   /// Generate WhatsApp deep link URL
   static String generateWhatsAppUrl(String phoneNumber, String message) {
-    // Clean phone number (remove spaces, dashes, etc.)
-    final cleanPhone = phoneNumber.replaceAll(RegExp(r'[^0-9+]'), '');
-    
-    // Remove leading + if present and ensure it starts with country code
-    final phone = cleanPhone.startsWith('+') ? cleanPhone.substring(1) : cleanPhone;
-    
-    // URL encode the message
+    final phone = normalizePhoneForWhatsApp(phoneNumber);
     final encodedMessage = Uri.encodeComponent(message);
-    
     return 'https://wa.me/$phone?text=$encodedMessage';
+  }
+
+  /// Generate WhatsApp share deep link without phone number
+  static String generateWhatsAppShareUrl(String message) {
+    final encodedMessage = Uri.encodeComponent(message);
+    return 'https://wa.me/?text=$encodedMessage';
   }
 
   /// Open WhatsApp with pre-filled message

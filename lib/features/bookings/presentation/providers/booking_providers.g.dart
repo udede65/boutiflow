@@ -429,7 +429,7 @@ final class BookingControllerProvider
           argument: null,
           retry: null,
           name: r'bookingControllerProvider',
-          isAutoDispose: true,
+          isAutoDispose: false,
           dependencies: null,
           $allTransitiveDependencies: null,
         );
@@ -442,7 +442,7 @@ final class BookingControllerProvider
   BookingController create() => BookingController();
 }
 
-String _$bookingControllerHash() => r'2d5ace338091770a50d4e31274cfd0011c0b39e5';
+String _$bookingControllerHash() => r'45e0e3a4caec7bb50f84996e16d72c72c44c5218';
 
 /// Booking controller for mutations
 

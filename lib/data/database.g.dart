@@ -1053,9 +1053,35 @@ class $RoomsTable extends Rooms with TableInfo<$RoomsTable, Room> {
   late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
       'updated_at', aliasedName, true,
       type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  static const VerificationMeta _isCaravanMeta =
+      const VerificationMeta('isCaravan');
   @override
-  List<GeneratedColumn> get $columns =>
-      [id, hotelId, roomTypeId, name, capacity, status, sortOrder, updatedAt];
+  late final GeneratedColumn<bool> isCaravan = GeneratedColumn<bool>(
+      'is_caravan', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('CHECK ("is_caravan" IN (0, 1))'),
+      defaultValue: const Constant(false));
+  static const VerificationMeta _licensePlateMeta =
+      const VerificationMeta('licensePlate');
+  @override
+  late final GeneratedColumn<String> licensePlate = GeneratedColumn<String>(
+      'license_plate', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        hotelId,
+        roomTypeId,
+        name,
+        capacity,
+        status,
+        sortOrder,
+        updatedAt,
+        isCaravan,
+        licensePlate
+      ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1105,6 +1131,16 @@ class $RoomsTable extends Rooms with TableInfo<$RoomsTable, Room> {
       context.handle(_updatedAtMeta,
           updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
     }
+    if (data.containsKey('is_caravan')) {
+      context.handle(_isCaravanMeta,
+          isCaravan.isAcceptableOrUnknown(data['is_caravan']!, _isCaravanMeta));
+    }
+    if (data.containsKey('license_plate')) {
+      context.handle(
+          _licensePlateMeta,
+          licensePlate.isAcceptableOrUnknown(
+              data['license_plate']!, _licensePlateMeta));
+    }
     return context;
   }
 
@@ -1130,6 +1166,10 @@ class $RoomsTable extends Rooms with TableInfo<$RoomsTable, Room> {
           .read(DriftSqlType.int, data['${effectivePrefix}sort_order'])!,
       updatedAt: attachedDatabase.typeMapping
           .read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at']),
+      isCaravan: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_caravan'])!,
+      licensePlate: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}license_plate']),
     );
   }
 
@@ -1148,6 +1188,8 @@ class Room extends DataClass implements Insertable<Room> {
   final String status;
   final int sortOrder;
   final DateTime? updatedAt;
+  final bool isCaravan;
+  final String? licensePlate;
   const Room(
       {required this.id,
       required this.hotelId,
@@ -1156,7 +1198,9 @@ class Room extends DataClass implements Insertable<Room> {
       required this.capacity,
       required this.status,
       required this.sortOrder,
-      this.updatedAt});
+      this.updatedAt,
+      required this.isCaravan,
+      this.licensePlate});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -1171,6 +1215,10 @@ class Room extends DataClass implements Insertable<Room> {
     map['sort_order'] = Variable<int>(sortOrder);
     if (!nullToAbsent || updatedAt != null) {
       map['updated_at'] = Variable<DateTime>(updatedAt);
+    }
+    map['is_caravan'] = Variable<bool>(isCaravan);
+    if (!nullToAbsent || licensePlate != null) {
+      map['license_plate'] = Variable<String>(licensePlate);
     }
     return map;
   }
@@ -1189,6 +1237,10 @@ class Room extends DataClass implements Insertable<Room> {
       updatedAt: updatedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(updatedAt),
+      isCaravan: Value(isCaravan),
+      licensePlate: licensePlate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(licensePlate),
     );
   }
 
@@ -1204,6 +1256,8 @@ class Room extends DataClass implements Insertable<Room> {
       status: serializer.fromJson<String>(json['status']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
       updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
+      isCaravan: serializer.fromJson<bool>(json['isCaravan']),
+      licensePlate: serializer.fromJson<String?>(json['licensePlate']),
     );
   }
   @override
@@ -1218,6 +1272,8 @@ class Room extends DataClass implements Insertable<Room> {
       'status': serializer.toJson<String>(status),
       'sortOrder': serializer.toJson<int>(sortOrder),
       'updatedAt': serializer.toJson<DateTime?>(updatedAt),
+      'isCaravan': serializer.toJson<bool>(isCaravan),
+      'licensePlate': serializer.toJson<String?>(licensePlate),
     };
   }
 
@@ -1229,7 +1285,9 @@ class Room extends DataClass implements Insertable<Room> {
           int? capacity,
           String? status,
           int? sortOrder,
-          Value<DateTime?> updatedAt = const Value.absent()}) =>
+          Value<DateTime?> updatedAt = const Value.absent(),
+          bool? isCaravan,
+          Value<String?> licensePlate = const Value.absent()}) =>
       Room(
         id: id ?? this.id,
         hotelId: hotelId ?? this.hotelId,
@@ -1239,6 +1297,9 @@ class Room extends DataClass implements Insertable<Room> {
         status: status ?? this.status,
         sortOrder: sortOrder ?? this.sortOrder,
         updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
+        isCaravan: isCaravan ?? this.isCaravan,
+        licensePlate:
+            licensePlate.present ? licensePlate.value : this.licensePlate,
       );
   Room copyWithCompanion(RoomsCompanion data) {
     return Room(
@@ -1251,6 +1312,10 @@ class Room extends DataClass implements Insertable<Room> {
       status: data.status.present ? data.status.value : this.status,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isCaravan: data.isCaravan.present ? data.isCaravan.value : this.isCaravan,
+      licensePlate: data.licensePlate.present
+          ? data.licensePlate.value
+          : this.licensePlate,
     );
   }
 
@@ -1264,14 +1329,16 @@ class Room extends DataClass implements Insertable<Room> {
           ..write('capacity: $capacity, ')
           ..write('status: $status, ')
           ..write('sortOrder: $sortOrder, ')
-          ..write('updatedAt: $updatedAt')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isCaravan: $isCaravan, ')
+          ..write('licensePlate: $licensePlate')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
-      id, hotelId, roomTypeId, name, capacity, status, sortOrder, updatedAt);
+  int get hashCode => Object.hash(id, hotelId, roomTypeId, name, capacity,
+      status, sortOrder, updatedAt, isCaravan, licensePlate);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1283,7 +1350,9 @@ class Room extends DataClass implements Insertable<Room> {
           other.capacity == this.capacity &&
           other.status == this.status &&
           other.sortOrder == this.sortOrder &&
-          other.updatedAt == this.updatedAt);
+          other.updatedAt == this.updatedAt &&
+          other.isCaravan == this.isCaravan &&
+          other.licensePlate == this.licensePlate);
 }
 
 class RoomsCompanion extends UpdateCompanion<Room> {
@@ -1295,6 +1364,8 @@ class RoomsCompanion extends UpdateCompanion<Room> {
   final Value<String> status;
   final Value<int> sortOrder;
   final Value<DateTime?> updatedAt;
+  final Value<bool> isCaravan;
+  final Value<String?> licensePlate;
   final Value<int> rowid;
   const RoomsCompanion({
     this.id = const Value.absent(),
@@ -1305,6 +1376,8 @@ class RoomsCompanion extends UpdateCompanion<Room> {
     this.status = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.isCaravan = const Value.absent(),
+    this.licensePlate = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   RoomsCompanion.insert({
@@ -1316,6 +1389,8 @@ class RoomsCompanion extends UpdateCompanion<Room> {
     this.status = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.isCaravan = const Value.absent(),
+    this.licensePlate = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : id = Value(id),
         hotelId = Value(hotelId),
@@ -1329,6 +1404,8 @@ class RoomsCompanion extends UpdateCompanion<Room> {
     Expression<String>? status,
     Expression<int>? sortOrder,
     Expression<DateTime>? updatedAt,
+    Expression<bool>? isCaravan,
+    Expression<String>? licensePlate,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1340,6 +1417,8 @@ class RoomsCompanion extends UpdateCompanion<Room> {
       if (status != null) 'status': status,
       if (sortOrder != null) 'sort_order': sortOrder,
       if (updatedAt != null) 'updated_at': updatedAt,
+      if (isCaravan != null) 'is_caravan': isCaravan,
+      if (licensePlate != null) 'license_plate': licensePlate,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1353,6 +1432,8 @@ class RoomsCompanion extends UpdateCompanion<Room> {
       Value<String>? status,
       Value<int>? sortOrder,
       Value<DateTime?>? updatedAt,
+      Value<bool>? isCaravan,
+      Value<String?>? licensePlate,
       Value<int>? rowid}) {
     return RoomsCompanion(
       id: id ?? this.id,
@@ -1363,6 +1444,8 @@ class RoomsCompanion extends UpdateCompanion<Room> {
       status: status ?? this.status,
       sortOrder: sortOrder ?? this.sortOrder,
       updatedAt: updatedAt ?? this.updatedAt,
+      isCaravan: isCaravan ?? this.isCaravan,
+      licensePlate: licensePlate ?? this.licensePlate,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1394,6 +1477,12 @@ class RoomsCompanion extends UpdateCompanion<Room> {
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
+    if (isCaravan.present) {
+      map['is_caravan'] = Variable<bool>(isCaravan.value);
+    }
+    if (licensePlate.present) {
+      map['license_plate'] = Variable<String>(licensePlate.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1411,6 +1500,8 @@ class RoomsCompanion extends UpdateCompanion<Room> {
           ..write('status: $status, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('updatedAt: $updatedAt, ')
+          ..write('isCaravan: $isCaravan, ')
+          ..write('licensePlate: $licensePlate, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1494,6 +1585,23 @@ class $GuestsTable extends Guests with TableInfo<$GuestsTable, Guest> {
   late final GeneratedColumn<String> notes = GeneratedColumn<String>(
       'notes', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _identityNoMeta =
+      const VerificationMeta('identityNo');
+  @override
+  late final GeneratedColumn<String> identityNo = GeneratedColumn<String>(
+      'identity_no', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _birthDateMeta =
+      const VerificationMeta('birthDate');
+  @override
+  late final GeneratedColumn<DateTime> birthDate = GeneratedColumn<DateTime>(
+      'birth_date', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  static const VerificationMeta _genderMeta = const VerificationMeta('gender');
+  @override
+  late final GeneratedColumn<String> gender = GeneratedColumn<String>(
+      'gender', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _createdAtMeta =
       const VerificationMeta('createdAt');
   @override
@@ -1521,6 +1629,9 @@ class $GuestsTable extends Guests with TableInfo<$GuestsTable, Guest> {
         totalSpent,
         isBanned,
         notes,
+        identityNo,
+        birthDate,
+        gender,
         createdAt,
         updatedAt
       ];
@@ -1587,6 +1698,20 @@ class $GuestsTable extends Guests with TableInfo<$GuestsTable, Guest> {
       context.handle(
           _notesMeta, notes.isAcceptableOrUnknown(data['notes']!, _notesMeta));
     }
+    if (data.containsKey('identity_no')) {
+      context.handle(
+          _identityNoMeta,
+          identityNo.isAcceptableOrUnknown(
+              data['identity_no']!, _identityNoMeta));
+    }
+    if (data.containsKey('birth_date')) {
+      context.handle(_birthDateMeta,
+          birthDate.isAcceptableOrUnknown(data['birth_date']!, _birthDateMeta));
+    }
+    if (data.containsKey('gender')) {
+      context.handle(_genderMeta,
+          gender.isAcceptableOrUnknown(data['gender']!, _genderMeta));
+    }
     if (data.containsKey('created_at')) {
       context.handle(_createdAtMeta,
           createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
@@ -1626,6 +1751,12 @@ class $GuestsTable extends Guests with TableInfo<$GuestsTable, Guest> {
           .read(DriftSqlType.bool, data['${effectivePrefix}is_banned'])!,
       notes: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}notes']),
+      identityNo: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}identity_no']),
+      birthDate: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}birth_date']),
+      gender: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}gender']),
       createdAt: attachedDatabase.typeMapping
           .read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
       updatedAt: attachedDatabase.typeMapping
@@ -1651,6 +1782,9 @@ class Guest extends DataClass implements Insertable<Guest> {
   final double totalSpent;
   final bool isBanned;
   final String? notes;
+  final String? identityNo;
+  final DateTime? birthDate;
+  final String? gender;
   final DateTime createdAt;
   final DateTime? updatedAt;
   const Guest(
@@ -1665,6 +1799,9 @@ class Guest extends DataClass implements Insertable<Guest> {
       required this.totalSpent,
       required this.isBanned,
       this.notes,
+      this.identityNo,
+      this.birthDate,
+      this.gender,
       required this.createdAt,
       this.updatedAt});
   @override
@@ -1690,6 +1827,15 @@ class Guest extends DataClass implements Insertable<Guest> {
     map['is_banned'] = Variable<bool>(isBanned);
     if (!nullToAbsent || notes != null) {
       map['notes'] = Variable<String>(notes);
+    }
+    if (!nullToAbsent || identityNo != null) {
+      map['identity_no'] = Variable<String>(identityNo);
+    }
+    if (!nullToAbsent || birthDate != null) {
+      map['birth_date'] = Variable<DateTime>(birthDate);
+    }
+    if (!nullToAbsent || gender != null) {
+      map['gender'] = Variable<String>(gender);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     if (!nullToAbsent || updatedAt != null) {
@@ -1718,6 +1864,14 @@ class Guest extends DataClass implements Insertable<Guest> {
       isBanned: Value(isBanned),
       notes:
           notes == null && nullToAbsent ? const Value.absent() : Value(notes),
+      identityNo: identityNo == null && nullToAbsent
+          ? const Value.absent()
+          : Value(identityNo),
+      birthDate: birthDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(birthDate),
+      gender:
+          gender == null && nullToAbsent ? const Value.absent() : Value(gender),
       createdAt: Value(createdAt),
       updatedAt: updatedAt == null && nullToAbsent
           ? const Value.absent()
@@ -1740,6 +1894,9 @@ class Guest extends DataClass implements Insertable<Guest> {
       totalSpent: serializer.fromJson<double>(json['totalSpent']),
       isBanned: serializer.fromJson<bool>(json['isBanned']),
       notes: serializer.fromJson<String?>(json['notes']),
+      identityNo: serializer.fromJson<String?>(json['identityNo']),
+      birthDate: serializer.fromJson<DateTime?>(json['birthDate']),
+      gender: serializer.fromJson<String?>(json['gender']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
     );
@@ -1759,6 +1916,9 @@ class Guest extends DataClass implements Insertable<Guest> {
       'totalSpent': serializer.toJson<double>(totalSpent),
       'isBanned': serializer.toJson<bool>(isBanned),
       'notes': serializer.toJson<String?>(notes),
+      'identityNo': serializer.toJson<String?>(identityNo),
+      'birthDate': serializer.toJson<DateTime?>(birthDate),
+      'gender': serializer.toJson<String?>(gender),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime?>(updatedAt),
     };
@@ -1776,6 +1936,9 @@ class Guest extends DataClass implements Insertable<Guest> {
           double? totalSpent,
           bool? isBanned,
           Value<String?> notes = const Value.absent(),
+          Value<String?> identityNo = const Value.absent(),
+          Value<DateTime?> birthDate = const Value.absent(),
+          Value<String?> gender = const Value.absent(),
           DateTime? createdAt,
           Value<DateTime?> updatedAt = const Value.absent()}) =>
       Guest(
@@ -1790,6 +1953,9 @@ class Guest extends DataClass implements Insertable<Guest> {
         totalSpent: totalSpent ?? this.totalSpent,
         isBanned: isBanned ?? this.isBanned,
         notes: notes.present ? notes.value : this.notes,
+        identityNo: identityNo.present ? identityNo.value : this.identityNo,
+        birthDate: birthDate.present ? birthDate.value : this.birthDate,
+        gender: gender.present ? gender.value : this.gender,
         createdAt: createdAt ?? this.createdAt,
         updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
       );
@@ -1808,6 +1974,10 @@ class Guest extends DataClass implements Insertable<Guest> {
           data.totalSpent.present ? data.totalSpent.value : this.totalSpent,
       isBanned: data.isBanned.present ? data.isBanned.value : this.isBanned,
       notes: data.notes.present ? data.notes.value : this.notes,
+      identityNo:
+          data.identityNo.present ? data.identityNo.value : this.identityNo,
+      birthDate: data.birthDate.present ? data.birthDate.value : this.birthDate,
+      gender: data.gender.present ? data.gender.value : this.gender,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -1827,6 +1997,9 @@ class Guest extends DataClass implements Insertable<Guest> {
           ..write('totalSpent: $totalSpent, ')
           ..write('isBanned: $isBanned, ')
           ..write('notes: $notes, ')
+          ..write('identityNo: $identityNo, ')
+          ..write('birthDate: $birthDate, ')
+          ..write('gender: $gender, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -1834,8 +2007,23 @@ class Guest extends DataClass implements Insertable<Guest> {
   }
 
   @override
-  int get hashCode => Object.hash(id, hotelId, name, phone, email, country,
-      language, visitCount, totalSpent, isBanned, notes, createdAt, updatedAt);
+  int get hashCode => Object.hash(
+      id,
+      hotelId,
+      name,
+      phone,
+      email,
+      country,
+      language,
+      visitCount,
+      totalSpent,
+      isBanned,
+      notes,
+      identityNo,
+      birthDate,
+      gender,
+      createdAt,
+      updatedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1851,6 +2039,9 @@ class Guest extends DataClass implements Insertable<Guest> {
           other.totalSpent == this.totalSpent &&
           other.isBanned == this.isBanned &&
           other.notes == this.notes &&
+          other.identityNo == this.identityNo &&
+          other.birthDate == this.birthDate &&
+          other.gender == this.gender &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -1867,6 +2058,9 @@ class GuestsCompanion extends UpdateCompanion<Guest> {
   final Value<double> totalSpent;
   final Value<bool> isBanned;
   final Value<String?> notes;
+  final Value<String?> identityNo;
+  final Value<DateTime?> birthDate;
+  final Value<String?> gender;
   final Value<DateTime> createdAt;
   final Value<DateTime?> updatedAt;
   final Value<int> rowid;
@@ -1882,6 +2076,9 @@ class GuestsCompanion extends UpdateCompanion<Guest> {
     this.totalSpent = const Value.absent(),
     this.isBanned = const Value.absent(),
     this.notes = const Value.absent(),
+    this.identityNo = const Value.absent(),
+    this.birthDate = const Value.absent(),
+    this.gender = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1898,6 +2095,9 @@ class GuestsCompanion extends UpdateCompanion<Guest> {
     this.totalSpent = const Value.absent(),
     this.isBanned = const Value.absent(),
     this.notes = const Value.absent(),
+    this.identityNo = const Value.absent(),
+    this.birthDate = const Value.absent(),
+    this.gender = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1916,6 +2116,9 @@ class GuestsCompanion extends UpdateCompanion<Guest> {
     Expression<double>? totalSpent,
     Expression<bool>? isBanned,
     Expression<String>? notes,
+    Expression<String>? identityNo,
+    Expression<DateTime>? birthDate,
+    Expression<String>? gender,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -1932,6 +2135,9 @@ class GuestsCompanion extends UpdateCompanion<Guest> {
       if (totalSpent != null) 'total_spent': totalSpent,
       if (isBanned != null) 'is_banned': isBanned,
       if (notes != null) 'notes': notes,
+      if (identityNo != null) 'identity_no': identityNo,
+      if (birthDate != null) 'birth_date': birthDate,
+      if (gender != null) 'gender': gender,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -1950,6 +2156,9 @@ class GuestsCompanion extends UpdateCompanion<Guest> {
       Value<double>? totalSpent,
       Value<bool>? isBanned,
       Value<String?>? notes,
+      Value<String?>? identityNo,
+      Value<DateTime?>? birthDate,
+      Value<String?>? gender,
       Value<DateTime>? createdAt,
       Value<DateTime?>? updatedAt,
       Value<int>? rowid}) {
@@ -1965,6 +2174,9 @@ class GuestsCompanion extends UpdateCompanion<Guest> {
       totalSpent: totalSpent ?? this.totalSpent,
       isBanned: isBanned ?? this.isBanned,
       notes: notes ?? this.notes,
+      identityNo: identityNo ?? this.identityNo,
+      birthDate: birthDate ?? this.birthDate,
+      gender: gender ?? this.gender,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -2007,6 +2219,15 @@ class GuestsCompanion extends UpdateCompanion<Guest> {
     if (notes.present) {
       map['notes'] = Variable<String>(notes.value);
     }
+    if (identityNo.present) {
+      map['identity_no'] = Variable<String>(identityNo.value);
+    }
+    if (birthDate.present) {
+      map['birth_date'] = Variable<DateTime>(birthDate.value);
+    }
+    if (gender.present) {
+      map['gender'] = Variable<String>(gender.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -2033,6 +2254,9 @@ class GuestsCompanion extends UpdateCompanion<Guest> {
           ..write('totalSpent: $totalSpent, ')
           ..write('isBanned: $isBanned, ')
           ..write('notes: $notes, ')
+          ..write('identityNo: $identityNo, ')
+          ..write('birthDate: $birthDate, ')
+          ..write('gender: $gender, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -2146,6 +2370,60 @@ class $BookingsTable extends Bookings with TableInfo<$BookingsTable, Booking> {
   late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
       'updated_at', aliasedName, true,
       type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  static const VerificationMeta _odometerStartMeta =
+      const VerificationMeta('odometerStart');
+  @override
+  late final GeneratedColumn<double> odometerStart = GeneratedColumn<double>(
+      'odometer_start', aliasedName, true,
+      type: DriftSqlType.double, requiredDuringInsert: false);
+  static const VerificationMeta _odometerEndMeta =
+      const VerificationMeta('odometerEnd');
+  @override
+  late final GeneratedColumn<double> odometerEnd = GeneratedColumn<double>(
+      'odometer_end', aliasedName, true,
+      type: DriftSqlType.double, requiredDuringInsert: false);
+  static const VerificationMeta _fuelLevelMeta =
+      const VerificationMeta('fuelLevel');
+  @override
+  late final GeneratedColumn<String> fuelLevel = GeneratedColumn<String>(
+      'fuel_level', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _fuelLevelReturnMeta =
+      const VerificationMeta('fuelLevelReturn');
+  @override
+  late final GeneratedColumn<String> fuelLevelReturn = GeneratedColumn<String>(
+      'fuel_level_return', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _depositAmountMeta =
+      const VerificationMeta('depositAmount');
+  @override
+  late final GeneratedColumn<double> depositAmount = GeneratedColumn<double>(
+      'deposit_amount', aliasedName, true,
+      type: DriftSqlType.double, requiredDuringInsert: false);
+  static const VerificationMeta _deliveryLocationMeta =
+      const VerificationMeta('deliveryLocation');
+  @override
+  late final GeneratedColumn<String> deliveryLocation = GeneratedColumn<String>(
+      'delivery_location', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _returnLocationMeta =
+      const VerificationMeta('returnLocation');
+  @override
+  late final GeneratedColumn<String> returnLocation = GeneratedColumn<String>(
+      'return_location', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _holdUntilMeta =
+      const VerificationMeta('holdUntil');
+  @override
+  late final GeneratedColumn<DateTime> holdUntil = GeneratedColumn<DateTime>(
+      'hold_until', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  static const VerificationMeta _paymentDueAtMeta =
+      const VerificationMeta('paymentDueAt');
+  @override
+  late final GeneratedColumn<DateTime> paymentDueAt = GeneratedColumn<DateTime>(
+      'payment_due_at', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
   @override
   List<GeneratedColumn> get $columns => [
         id,
@@ -2161,7 +2439,16 @@ class $BookingsTable extends Bookings with TableInfo<$BookingsTable, Booking> {
         notes,
         isHourly,
         createdAt,
-        updatedAt
+        updatedAt,
+        odometerStart,
+        odometerEnd,
+        fuelLevel,
+        fuelLevelReturn,
+        depositAmount,
+        deliveryLocation,
+        returnLocation,
+        holdUntil,
+        paymentDueAt
       ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2244,6 +2531,56 @@ class $BookingsTable extends Bookings with TableInfo<$BookingsTable, Booking> {
       context.handle(_updatedAtMeta,
           updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
     }
+    if (data.containsKey('odometer_start')) {
+      context.handle(
+          _odometerStartMeta,
+          odometerStart.isAcceptableOrUnknown(
+              data['odometer_start']!, _odometerStartMeta));
+    }
+    if (data.containsKey('odometer_end')) {
+      context.handle(
+          _odometerEndMeta,
+          odometerEnd.isAcceptableOrUnknown(
+              data['odometer_end']!, _odometerEndMeta));
+    }
+    if (data.containsKey('fuel_level')) {
+      context.handle(_fuelLevelMeta,
+          fuelLevel.isAcceptableOrUnknown(data['fuel_level']!, _fuelLevelMeta));
+    }
+    if (data.containsKey('fuel_level_return')) {
+      context.handle(
+          _fuelLevelReturnMeta,
+          fuelLevelReturn.isAcceptableOrUnknown(
+              data['fuel_level_return']!, _fuelLevelReturnMeta));
+    }
+    if (data.containsKey('deposit_amount')) {
+      context.handle(
+          _depositAmountMeta,
+          depositAmount.isAcceptableOrUnknown(
+              data['deposit_amount']!, _depositAmountMeta));
+    }
+    if (data.containsKey('delivery_location')) {
+      context.handle(
+          _deliveryLocationMeta,
+          deliveryLocation.isAcceptableOrUnknown(
+              data['delivery_location']!, _deliveryLocationMeta));
+    }
+    if (data.containsKey('return_location')) {
+      context.handle(
+          _returnLocationMeta,
+          returnLocation.isAcceptableOrUnknown(
+              data['return_location']!, _returnLocationMeta));
+    }
+    if (data.containsKey('hold_until')) {
+      context.handle(_holdUntilMeta,
+          holdUntil.isAcceptableOrUnknown(data['hold_until']!, _holdUntilMeta));
+    }
+    if (data.containsKey('payment_due_at')) {
+      context.handle(
+          _paymentDueAtMeta,
+          paymentDueAt.isAcceptableOrUnknown(
+              data['payment_due_at']!, _paymentDueAtMeta));
+    }
     return context;
   }
 
@@ -2281,6 +2618,24 @@ class $BookingsTable extends Bookings with TableInfo<$BookingsTable, Booking> {
           .read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
       updatedAt: attachedDatabase.typeMapping
           .read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at']),
+      odometerStart: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}odometer_start']),
+      odometerEnd: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}odometer_end']),
+      fuelLevel: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}fuel_level']),
+      fuelLevelReturn: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}fuel_level_return']),
+      depositAmount: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}deposit_amount']),
+      deliveryLocation: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}delivery_location']),
+      returnLocation: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}return_location']),
+      holdUntil: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}hold_until']),
+      paymentDueAt: attachedDatabase.typeMapping.read(
+          DriftSqlType.dateTime, data['${effectivePrefix}payment_due_at']),
     );
   }
 
@@ -2305,6 +2660,15 @@ class Booking extends DataClass implements Insertable<Booking> {
   final bool isHourly;
   final DateTime createdAt;
   final DateTime? updatedAt;
+  final double? odometerStart;
+  final double? odometerEnd;
+  final String? fuelLevel;
+  final String? fuelLevelReturn;
+  final double? depositAmount;
+  final String? deliveryLocation;
+  final String? returnLocation;
+  final DateTime? holdUntil;
+  final DateTime? paymentDueAt;
   const Booking(
       {required this.id,
       required this.hotelId,
@@ -2319,7 +2683,16 @@ class Booking extends DataClass implements Insertable<Booking> {
       this.notes,
       required this.isHourly,
       required this.createdAt,
-      this.updatedAt});
+      this.updatedAt,
+      this.odometerStart,
+      this.odometerEnd,
+      this.fuelLevel,
+      this.fuelLevelReturn,
+      this.depositAmount,
+      this.deliveryLocation,
+      this.returnLocation,
+      this.holdUntil,
+      this.paymentDueAt});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -2342,6 +2715,33 @@ class Booking extends DataClass implements Insertable<Booking> {
     map['created_at'] = Variable<DateTime>(createdAt);
     if (!nullToAbsent || updatedAt != null) {
       map['updated_at'] = Variable<DateTime>(updatedAt);
+    }
+    if (!nullToAbsent || odometerStart != null) {
+      map['odometer_start'] = Variable<double>(odometerStart);
+    }
+    if (!nullToAbsent || odometerEnd != null) {
+      map['odometer_end'] = Variable<double>(odometerEnd);
+    }
+    if (!nullToAbsent || fuelLevel != null) {
+      map['fuel_level'] = Variable<String>(fuelLevel);
+    }
+    if (!nullToAbsent || fuelLevelReturn != null) {
+      map['fuel_level_return'] = Variable<String>(fuelLevelReturn);
+    }
+    if (!nullToAbsent || depositAmount != null) {
+      map['deposit_amount'] = Variable<double>(depositAmount);
+    }
+    if (!nullToAbsent || deliveryLocation != null) {
+      map['delivery_location'] = Variable<String>(deliveryLocation);
+    }
+    if (!nullToAbsent || returnLocation != null) {
+      map['return_location'] = Variable<String>(returnLocation);
+    }
+    if (!nullToAbsent || holdUntil != null) {
+      map['hold_until'] = Variable<DateTime>(holdUntil);
+    }
+    if (!nullToAbsent || paymentDueAt != null) {
+      map['payment_due_at'] = Variable<DateTime>(paymentDueAt);
     }
     return map;
   }
@@ -2367,6 +2767,33 @@ class Booking extends DataClass implements Insertable<Booking> {
       updatedAt: updatedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(updatedAt),
+      odometerStart: odometerStart == null && nullToAbsent
+          ? const Value.absent()
+          : Value(odometerStart),
+      odometerEnd: odometerEnd == null && nullToAbsent
+          ? const Value.absent()
+          : Value(odometerEnd),
+      fuelLevel: fuelLevel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fuelLevel),
+      fuelLevelReturn: fuelLevelReturn == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fuelLevelReturn),
+      depositAmount: depositAmount == null && nullToAbsent
+          ? const Value.absent()
+          : Value(depositAmount),
+      deliveryLocation: deliveryLocation == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deliveryLocation),
+      returnLocation: returnLocation == null && nullToAbsent
+          ? const Value.absent()
+          : Value(returnLocation),
+      holdUntil: holdUntil == null && nullToAbsent
+          ? const Value.absent()
+          : Value(holdUntil),
+      paymentDueAt: paymentDueAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paymentDueAt),
     );
   }
 
@@ -2388,6 +2815,15 @@ class Booking extends DataClass implements Insertable<Booking> {
       isHourly: serializer.fromJson<bool>(json['isHourly']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
+      odometerStart: serializer.fromJson<double?>(json['odometerStart']),
+      odometerEnd: serializer.fromJson<double?>(json['odometerEnd']),
+      fuelLevel: serializer.fromJson<String?>(json['fuelLevel']),
+      fuelLevelReturn: serializer.fromJson<String?>(json['fuelLevelReturn']),
+      depositAmount: serializer.fromJson<double?>(json['depositAmount']),
+      deliveryLocation: serializer.fromJson<String?>(json['deliveryLocation']),
+      returnLocation: serializer.fromJson<String?>(json['returnLocation']),
+      holdUntil: serializer.fromJson<DateTime?>(json['holdUntil']),
+      paymentDueAt: serializer.fromJson<DateTime?>(json['paymentDueAt']),
     );
   }
   @override
@@ -2408,6 +2844,15 @@ class Booking extends DataClass implements Insertable<Booking> {
       'isHourly': serializer.toJson<bool>(isHourly),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime?>(updatedAt),
+      'odometerStart': serializer.toJson<double?>(odometerStart),
+      'odometerEnd': serializer.toJson<double?>(odometerEnd),
+      'fuelLevel': serializer.toJson<String?>(fuelLevel),
+      'fuelLevelReturn': serializer.toJson<String?>(fuelLevelReturn),
+      'depositAmount': serializer.toJson<double?>(depositAmount),
+      'deliveryLocation': serializer.toJson<String?>(deliveryLocation),
+      'returnLocation': serializer.toJson<String?>(returnLocation),
+      'holdUntil': serializer.toJson<DateTime?>(holdUntil),
+      'paymentDueAt': serializer.toJson<DateTime?>(paymentDueAt),
     };
   }
 
@@ -2425,7 +2870,16 @@ class Booking extends DataClass implements Insertable<Booking> {
           Value<String?> notes = const Value.absent(),
           bool? isHourly,
           DateTime? createdAt,
-          Value<DateTime?> updatedAt = const Value.absent()}) =>
+          Value<DateTime?> updatedAt = const Value.absent(),
+          Value<double?> odometerStart = const Value.absent(),
+          Value<double?> odometerEnd = const Value.absent(),
+          Value<String?> fuelLevel = const Value.absent(),
+          Value<String?> fuelLevelReturn = const Value.absent(),
+          Value<double?> depositAmount = const Value.absent(),
+          Value<String?> deliveryLocation = const Value.absent(),
+          Value<String?> returnLocation = const Value.absent(),
+          Value<DateTime?> holdUntil = const Value.absent(),
+          Value<DateTime?> paymentDueAt = const Value.absent()}) =>
       Booking(
         id: id ?? this.id,
         hotelId: hotelId ?? this.hotelId,
@@ -2441,6 +2895,23 @@ class Booking extends DataClass implements Insertable<Booking> {
         isHourly: isHourly ?? this.isHourly,
         createdAt: createdAt ?? this.createdAt,
         updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
+        odometerStart:
+            odometerStart.present ? odometerStart.value : this.odometerStart,
+        odometerEnd: odometerEnd.present ? odometerEnd.value : this.odometerEnd,
+        fuelLevel: fuelLevel.present ? fuelLevel.value : this.fuelLevel,
+        fuelLevelReturn: fuelLevelReturn.present
+            ? fuelLevelReturn.value
+            : this.fuelLevelReturn,
+        depositAmount:
+            depositAmount.present ? depositAmount.value : this.depositAmount,
+        deliveryLocation: deliveryLocation.present
+            ? deliveryLocation.value
+            : this.deliveryLocation,
+        returnLocation:
+            returnLocation.present ? returnLocation.value : this.returnLocation,
+        holdUntil: holdUntil.present ? holdUntil.value : this.holdUntil,
+        paymentDueAt:
+            paymentDueAt.present ? paymentDueAt.value : this.paymentDueAt,
       );
   Booking copyWithCompanion(BookingsCompanion data) {
     return Booking(
@@ -2461,6 +2932,28 @@ class Booking extends DataClass implements Insertable<Booking> {
       isHourly: data.isHourly.present ? data.isHourly.value : this.isHourly,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      odometerStart: data.odometerStart.present
+          ? data.odometerStart.value
+          : this.odometerStart,
+      odometerEnd:
+          data.odometerEnd.present ? data.odometerEnd.value : this.odometerEnd,
+      fuelLevel: data.fuelLevel.present ? data.fuelLevel.value : this.fuelLevel,
+      fuelLevelReturn: data.fuelLevelReturn.present
+          ? data.fuelLevelReturn.value
+          : this.fuelLevelReturn,
+      depositAmount: data.depositAmount.present
+          ? data.depositAmount.value
+          : this.depositAmount,
+      deliveryLocation: data.deliveryLocation.present
+          ? data.deliveryLocation.value
+          : this.deliveryLocation,
+      returnLocation: data.returnLocation.present
+          ? data.returnLocation.value
+          : this.returnLocation,
+      holdUntil: data.holdUntil.present ? data.holdUntil.value : this.holdUntil,
+      paymentDueAt: data.paymentDueAt.present
+          ? data.paymentDueAt.value
+          : this.paymentDueAt,
     );
   }
 
@@ -2480,27 +2973,46 @@ class Booking extends DataClass implements Insertable<Booking> {
           ..write('notes: $notes, ')
           ..write('isHourly: $isHourly, ')
           ..write('createdAt: $createdAt, ')
-          ..write('updatedAt: $updatedAt')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('odometerStart: $odometerStart, ')
+          ..write('odometerEnd: $odometerEnd, ')
+          ..write('fuelLevel: $fuelLevel, ')
+          ..write('fuelLevelReturn: $fuelLevelReturn, ')
+          ..write('depositAmount: $depositAmount, ')
+          ..write('deliveryLocation: $deliveryLocation, ')
+          ..write('returnLocation: $returnLocation, ')
+          ..write('holdUntil: $holdUntil, ')
+          ..write('paymentDueAt: $paymentDueAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
-      id,
-      hotelId,
-      roomId,
-      guestId,
-      checkIn,
-      checkOut,
-      status,
-      source,
-      priceTotal,
-      paymentStatus,
-      notes,
-      isHourly,
-      createdAt,
-      updatedAt);
+  int get hashCode => Object.hashAll([
+        id,
+        hotelId,
+        roomId,
+        guestId,
+        checkIn,
+        checkOut,
+        status,
+        source,
+        priceTotal,
+        paymentStatus,
+        notes,
+        isHourly,
+        createdAt,
+        updatedAt,
+        odometerStart,
+        odometerEnd,
+        fuelLevel,
+        fuelLevelReturn,
+        depositAmount,
+        deliveryLocation,
+        returnLocation,
+        holdUntil,
+        paymentDueAt
+      ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2518,7 +3030,16 @@ class Booking extends DataClass implements Insertable<Booking> {
           other.notes == this.notes &&
           other.isHourly == this.isHourly &&
           other.createdAt == this.createdAt &&
-          other.updatedAt == this.updatedAt);
+          other.updatedAt == this.updatedAt &&
+          other.odometerStart == this.odometerStart &&
+          other.odometerEnd == this.odometerEnd &&
+          other.fuelLevel == this.fuelLevel &&
+          other.fuelLevelReturn == this.fuelLevelReturn &&
+          other.depositAmount == this.depositAmount &&
+          other.deliveryLocation == this.deliveryLocation &&
+          other.returnLocation == this.returnLocation &&
+          other.holdUntil == this.holdUntil &&
+          other.paymentDueAt == this.paymentDueAt);
 }
 
 class BookingsCompanion extends UpdateCompanion<Booking> {
@@ -2536,6 +3057,15 @@ class BookingsCompanion extends UpdateCompanion<Booking> {
   final Value<bool> isHourly;
   final Value<DateTime> createdAt;
   final Value<DateTime?> updatedAt;
+  final Value<double?> odometerStart;
+  final Value<double?> odometerEnd;
+  final Value<String?> fuelLevel;
+  final Value<String?> fuelLevelReturn;
+  final Value<double?> depositAmount;
+  final Value<String?> deliveryLocation;
+  final Value<String?> returnLocation;
+  final Value<DateTime?> holdUntil;
+  final Value<DateTime?> paymentDueAt;
   final Value<int> rowid;
   const BookingsCompanion({
     this.id = const Value.absent(),
@@ -2552,6 +3082,15 @@ class BookingsCompanion extends UpdateCompanion<Booking> {
     this.isHourly = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.odometerStart = const Value.absent(),
+    this.odometerEnd = const Value.absent(),
+    this.fuelLevel = const Value.absent(),
+    this.fuelLevelReturn = const Value.absent(),
+    this.depositAmount = const Value.absent(),
+    this.deliveryLocation = const Value.absent(),
+    this.returnLocation = const Value.absent(),
+    this.holdUntil = const Value.absent(),
+    this.paymentDueAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   BookingsCompanion.insert({
@@ -2569,6 +3108,15 @@ class BookingsCompanion extends UpdateCompanion<Booking> {
     this.isHourly = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.odometerStart = const Value.absent(),
+    this.odometerEnd = const Value.absent(),
+    this.fuelLevel = const Value.absent(),
+    this.fuelLevelReturn = const Value.absent(),
+    this.depositAmount = const Value.absent(),
+    this.deliveryLocation = const Value.absent(),
+    this.returnLocation = const Value.absent(),
+    this.holdUntil = const Value.absent(),
+    this.paymentDueAt = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : id = Value(id),
         hotelId = Value(hotelId),
@@ -2591,6 +3139,15 @@ class BookingsCompanion extends UpdateCompanion<Booking> {
     Expression<bool>? isHourly,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
+    Expression<double>? odometerStart,
+    Expression<double>? odometerEnd,
+    Expression<String>? fuelLevel,
+    Expression<String>? fuelLevelReturn,
+    Expression<double>? depositAmount,
+    Expression<String>? deliveryLocation,
+    Expression<String>? returnLocation,
+    Expression<DateTime>? holdUntil,
+    Expression<DateTime>? paymentDueAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2608,6 +3165,15 @@ class BookingsCompanion extends UpdateCompanion<Booking> {
       if (isHourly != null) 'is_hourly': isHourly,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
+      if (odometerStart != null) 'odometer_start': odometerStart,
+      if (odometerEnd != null) 'odometer_end': odometerEnd,
+      if (fuelLevel != null) 'fuel_level': fuelLevel,
+      if (fuelLevelReturn != null) 'fuel_level_return': fuelLevelReturn,
+      if (depositAmount != null) 'deposit_amount': depositAmount,
+      if (deliveryLocation != null) 'delivery_location': deliveryLocation,
+      if (returnLocation != null) 'return_location': returnLocation,
+      if (holdUntil != null) 'hold_until': holdUntil,
+      if (paymentDueAt != null) 'payment_due_at': paymentDueAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2627,6 +3193,15 @@ class BookingsCompanion extends UpdateCompanion<Booking> {
       Value<bool>? isHourly,
       Value<DateTime>? createdAt,
       Value<DateTime?>? updatedAt,
+      Value<double?>? odometerStart,
+      Value<double?>? odometerEnd,
+      Value<String?>? fuelLevel,
+      Value<String?>? fuelLevelReturn,
+      Value<double?>? depositAmount,
+      Value<String?>? deliveryLocation,
+      Value<String?>? returnLocation,
+      Value<DateTime?>? holdUntil,
+      Value<DateTime?>? paymentDueAt,
       Value<int>? rowid}) {
     return BookingsCompanion(
       id: id ?? this.id,
@@ -2643,6 +3218,15 @@ class BookingsCompanion extends UpdateCompanion<Booking> {
       isHourly: isHourly ?? this.isHourly,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      odometerStart: odometerStart ?? this.odometerStart,
+      odometerEnd: odometerEnd ?? this.odometerEnd,
+      fuelLevel: fuelLevel ?? this.fuelLevel,
+      fuelLevelReturn: fuelLevelReturn ?? this.fuelLevelReturn,
+      depositAmount: depositAmount ?? this.depositAmount,
+      deliveryLocation: deliveryLocation ?? this.deliveryLocation,
+      returnLocation: returnLocation ?? this.returnLocation,
+      holdUntil: holdUntil ?? this.holdUntil,
+      paymentDueAt: paymentDueAt ?? this.paymentDueAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2692,6 +3276,33 @@ class BookingsCompanion extends UpdateCompanion<Booking> {
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
+    if (odometerStart.present) {
+      map['odometer_start'] = Variable<double>(odometerStart.value);
+    }
+    if (odometerEnd.present) {
+      map['odometer_end'] = Variable<double>(odometerEnd.value);
+    }
+    if (fuelLevel.present) {
+      map['fuel_level'] = Variable<String>(fuelLevel.value);
+    }
+    if (fuelLevelReturn.present) {
+      map['fuel_level_return'] = Variable<String>(fuelLevelReturn.value);
+    }
+    if (depositAmount.present) {
+      map['deposit_amount'] = Variable<double>(depositAmount.value);
+    }
+    if (deliveryLocation.present) {
+      map['delivery_location'] = Variable<String>(deliveryLocation.value);
+    }
+    if (returnLocation.present) {
+      map['return_location'] = Variable<String>(returnLocation.value);
+    }
+    if (holdUntil.present) {
+      map['hold_until'] = Variable<DateTime>(holdUntil.value);
+    }
+    if (paymentDueAt.present) {
+      map['payment_due_at'] = Variable<DateTime>(paymentDueAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2715,6 +3326,15 @@ class BookingsCompanion extends UpdateCompanion<Booking> {
           ..write('isHourly: $isHourly, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
+          ..write('odometerStart: $odometerStart, ')
+          ..write('odometerEnd: $odometerEnd, ')
+          ..write('fuelLevel: $fuelLevel, ')
+          ..write('fuelLevelReturn: $fuelLevelReturn, ')
+          ..write('depositAmount: $depositAmount, ')
+          ..write('deliveryLocation: $deliveryLocation, ')
+          ..write('returnLocation: $returnLocation, ')
+          ..write('holdUntil: $holdUntil, ')
+          ..write('paymentDueAt: $paymentDueAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5091,6 +5711,706 @@ class GuestDocumentsCompanion extends UpdateCompanion<GuestDocument> {
   }
 }
 
+class $RoomServiceOrdersTable extends RoomServiceOrders
+    with TableInfo<$RoomServiceOrdersTable, RoomServiceOrder> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RoomServiceOrdersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _hotelIdMeta =
+      const VerificationMeta('hotelId');
+  @override
+  late final GeneratedColumn<String> hotelId = GeneratedColumn<String>(
+      'hotel_id', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('REFERENCES hotels (id)'));
+  static const VerificationMeta _roomIdMeta = const VerificationMeta('roomId');
+  @override
+  late final GeneratedColumn<String> roomId = GeneratedColumn<String>(
+      'room_id', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('REFERENCES rooms (id)'));
+  static const VerificationMeta _itemNameMeta =
+      const VerificationMeta('itemName');
+  @override
+  late final GeneratedColumn<String> itemName = GeneratedColumn<String>(
+      'item_name', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _quantityMeta =
+      const VerificationMeta('quantity');
+  @override
+  late final GeneratedColumn<int> quantity = GeneratedColumn<int>(
+      'quantity', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(1));
+  static const VerificationMeta _priceMeta = const VerificationMeta('price');
+  @override
+  late final GeneratedColumn<double> price = GeneratedColumn<double>(
+      'price', aliasedName, false,
+      type: DriftSqlType.double, requiredDuringInsert: true);
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+      'notes', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+      'status', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('pending'));
+  static const VerificationMeta _createdAtMeta =
+      const VerificationMeta('createdAt');
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+      'created_at', aliasedName, false,
+      type: DriftSqlType.dateTime,
+      requiredDuringInsert: false,
+      defaultValue: currentDateAndTime);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        hotelId,
+        roomId,
+        itemName,
+        quantity,
+        price,
+        notes,
+        status,
+        createdAt
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'room_service_orders';
+  @override
+  VerificationContext validateIntegrity(Insertable<RoomServiceOrder> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('hotel_id')) {
+      context.handle(_hotelIdMeta,
+          hotelId.isAcceptableOrUnknown(data['hotel_id']!, _hotelIdMeta));
+    } else if (isInserting) {
+      context.missing(_hotelIdMeta);
+    }
+    if (data.containsKey('room_id')) {
+      context.handle(_roomIdMeta,
+          roomId.isAcceptableOrUnknown(data['room_id']!, _roomIdMeta));
+    } else if (isInserting) {
+      context.missing(_roomIdMeta);
+    }
+    if (data.containsKey('item_name')) {
+      context.handle(_itemNameMeta,
+          itemName.isAcceptableOrUnknown(data['item_name']!, _itemNameMeta));
+    } else if (isInserting) {
+      context.missing(_itemNameMeta);
+    }
+    if (data.containsKey('quantity')) {
+      context.handle(_quantityMeta,
+          quantity.isAcceptableOrUnknown(data['quantity']!, _quantityMeta));
+    }
+    if (data.containsKey('price')) {
+      context.handle(
+          _priceMeta, price.isAcceptableOrUnknown(data['price']!, _priceMeta));
+    } else if (isInserting) {
+      context.missing(_priceMeta);
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+          _notesMeta, notes.isAcceptableOrUnknown(data['notes']!, _notesMeta));
+    }
+    if (data.containsKey('status')) {
+      context.handle(_statusMeta,
+          status.isAcceptableOrUnknown(data['status']!, _statusMeta));
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(_createdAtMeta,
+          createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  RoomServiceOrder map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RoomServiceOrder(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      hotelId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}hotel_id'])!,
+      roomId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}room_id'])!,
+      itemName: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}item_name'])!,
+      quantity: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}quantity'])!,
+      price: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}price'])!,
+      notes: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}notes']),
+      status: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}status'])!,
+      createdAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
+    );
+  }
+
+  @override
+  $RoomServiceOrdersTable createAlias(String alias) {
+    return $RoomServiceOrdersTable(attachedDatabase, alias);
+  }
+}
+
+class RoomServiceOrder extends DataClass
+    implements Insertable<RoomServiceOrder> {
+  final String id;
+  final String hotelId;
+  final String roomId;
+  final String itemName;
+  final int quantity;
+  final double price;
+  final String? notes;
+  final String status;
+  final DateTime createdAt;
+  const RoomServiceOrder(
+      {required this.id,
+      required this.hotelId,
+      required this.roomId,
+      required this.itemName,
+      required this.quantity,
+      required this.price,
+      this.notes,
+      required this.status,
+      required this.createdAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['hotel_id'] = Variable<String>(hotelId);
+    map['room_id'] = Variable<String>(roomId);
+    map['item_name'] = Variable<String>(itemName);
+    map['quantity'] = Variable<int>(quantity);
+    map['price'] = Variable<double>(price);
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    map['status'] = Variable<String>(status);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  RoomServiceOrdersCompanion toCompanion(bool nullToAbsent) {
+    return RoomServiceOrdersCompanion(
+      id: Value(id),
+      hotelId: Value(hotelId),
+      roomId: Value(roomId),
+      itemName: Value(itemName),
+      quantity: Value(quantity),
+      price: Value(price),
+      notes:
+          notes == null && nullToAbsent ? const Value.absent() : Value(notes),
+      status: Value(status),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory RoomServiceOrder.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RoomServiceOrder(
+      id: serializer.fromJson<String>(json['id']),
+      hotelId: serializer.fromJson<String>(json['hotelId']),
+      roomId: serializer.fromJson<String>(json['roomId']),
+      itemName: serializer.fromJson<String>(json['itemName']),
+      quantity: serializer.fromJson<int>(json['quantity']),
+      price: serializer.fromJson<double>(json['price']),
+      notes: serializer.fromJson<String?>(json['notes']),
+      status: serializer.fromJson<String>(json['status']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'hotelId': serializer.toJson<String>(hotelId),
+      'roomId': serializer.toJson<String>(roomId),
+      'itemName': serializer.toJson<String>(itemName),
+      'quantity': serializer.toJson<int>(quantity),
+      'price': serializer.toJson<double>(price),
+      'notes': serializer.toJson<String?>(notes),
+      'status': serializer.toJson<String>(status),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  RoomServiceOrder copyWith(
+          {String? id,
+          String? hotelId,
+          String? roomId,
+          String? itemName,
+          int? quantity,
+          double? price,
+          Value<String?> notes = const Value.absent(),
+          String? status,
+          DateTime? createdAt}) =>
+      RoomServiceOrder(
+        id: id ?? this.id,
+        hotelId: hotelId ?? this.hotelId,
+        roomId: roomId ?? this.roomId,
+        itemName: itemName ?? this.itemName,
+        quantity: quantity ?? this.quantity,
+        price: price ?? this.price,
+        notes: notes.present ? notes.value : this.notes,
+        status: status ?? this.status,
+        createdAt: createdAt ?? this.createdAt,
+      );
+  RoomServiceOrder copyWithCompanion(RoomServiceOrdersCompanion data) {
+    return RoomServiceOrder(
+      id: data.id.present ? data.id.value : this.id,
+      hotelId: data.hotelId.present ? data.hotelId.value : this.hotelId,
+      roomId: data.roomId.present ? data.roomId.value : this.roomId,
+      itemName: data.itemName.present ? data.itemName.value : this.itemName,
+      quantity: data.quantity.present ? data.quantity.value : this.quantity,
+      price: data.price.present ? data.price.value : this.price,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      status: data.status.present ? data.status.value : this.status,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RoomServiceOrder(')
+          ..write('id: $id, ')
+          ..write('hotelId: $hotelId, ')
+          ..write('roomId: $roomId, ')
+          ..write('itemName: $itemName, ')
+          ..write('quantity: $quantity, ')
+          ..write('price: $price, ')
+          ..write('notes: $notes, ')
+          ..write('status: $status, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      id, hotelId, roomId, itemName, quantity, price, notes, status, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RoomServiceOrder &&
+          other.id == this.id &&
+          other.hotelId == this.hotelId &&
+          other.roomId == this.roomId &&
+          other.itemName == this.itemName &&
+          other.quantity == this.quantity &&
+          other.price == this.price &&
+          other.notes == this.notes &&
+          other.status == this.status &&
+          other.createdAt == this.createdAt);
+}
+
+class RoomServiceOrdersCompanion extends UpdateCompanion<RoomServiceOrder> {
+  final Value<String> id;
+  final Value<String> hotelId;
+  final Value<String> roomId;
+  final Value<String> itemName;
+  final Value<int> quantity;
+  final Value<double> price;
+  final Value<String?> notes;
+  final Value<String> status;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const RoomServiceOrdersCompanion({
+    this.id = const Value.absent(),
+    this.hotelId = const Value.absent(),
+    this.roomId = const Value.absent(),
+    this.itemName = const Value.absent(),
+    this.quantity = const Value.absent(),
+    this.price = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.status = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RoomServiceOrdersCompanion.insert({
+    required String id,
+    required String hotelId,
+    required String roomId,
+    required String itemName,
+    this.quantity = const Value.absent(),
+    required double price,
+    this.notes = const Value.absent(),
+    this.status = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        hotelId = Value(hotelId),
+        roomId = Value(roomId),
+        itemName = Value(itemName),
+        price = Value(price);
+  static Insertable<RoomServiceOrder> custom({
+    Expression<String>? id,
+    Expression<String>? hotelId,
+    Expression<String>? roomId,
+    Expression<String>? itemName,
+    Expression<int>? quantity,
+    Expression<double>? price,
+    Expression<String>? notes,
+    Expression<String>? status,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (hotelId != null) 'hotel_id': hotelId,
+      if (roomId != null) 'room_id': roomId,
+      if (itemName != null) 'item_name': itemName,
+      if (quantity != null) 'quantity': quantity,
+      if (price != null) 'price': price,
+      if (notes != null) 'notes': notes,
+      if (status != null) 'status': status,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RoomServiceOrdersCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? hotelId,
+      Value<String>? roomId,
+      Value<String>? itemName,
+      Value<int>? quantity,
+      Value<double>? price,
+      Value<String?>? notes,
+      Value<String>? status,
+      Value<DateTime>? createdAt,
+      Value<int>? rowid}) {
+    return RoomServiceOrdersCompanion(
+      id: id ?? this.id,
+      hotelId: hotelId ?? this.hotelId,
+      roomId: roomId ?? this.roomId,
+      itemName: itemName ?? this.itemName,
+      quantity: quantity ?? this.quantity,
+      price: price ?? this.price,
+      notes: notes ?? this.notes,
+      status: status ?? this.status,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (hotelId.present) {
+      map['hotel_id'] = Variable<String>(hotelId.value);
+    }
+    if (roomId.present) {
+      map['room_id'] = Variable<String>(roomId.value);
+    }
+    if (itemName.present) {
+      map['item_name'] = Variable<String>(itemName.value);
+    }
+    if (quantity.present) {
+      map['quantity'] = Variable<int>(quantity.value);
+    }
+    if (price.present) {
+      map['price'] = Variable<double>(price.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RoomServiceOrdersCompanion(')
+          ..write('id: $id, ')
+          ..write('hotelId: $hotelId, ')
+          ..write('roomId: $roomId, ')
+          ..write('itemName: $itemName, ')
+          ..write('quantity: $quantity, ')
+          ..write('price: $price, ')
+          ..write('notes: $notes, ')
+          ..write('status: $status, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BookingDeletionsTable extends BookingDeletions
+    with TableInfo<$BookingDeletionsTable, BookingDeletion> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BookingDeletionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _bookingIdMeta =
+      const VerificationMeta('bookingId');
+  @override
+  late final GeneratedColumn<String> bookingId = GeneratedColumn<String>(
+      'booking_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _hotelIdMeta =
+      const VerificationMeta('hotelId');
+  @override
+  late final GeneratedColumn<String> hotelId = GeneratedColumn<String>(
+      'hotel_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _deletedAtMeta =
+      const VerificationMeta('deletedAt');
+  @override
+  late final GeneratedColumn<DateTime> deletedAt = GeneratedColumn<DateTime>(
+      'deleted_at', aliasedName, false,
+      type: DriftSqlType.dateTime,
+      requiredDuringInsert: false,
+      defaultValue: currentDateAndTime);
+  @override
+  List<GeneratedColumn> get $columns => [bookingId, hotelId, deletedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'booking_deletions';
+  @override
+  VerificationContext validateIntegrity(Insertable<BookingDeletion> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('booking_id')) {
+      context.handle(_bookingIdMeta,
+          bookingId.isAcceptableOrUnknown(data['booking_id']!, _bookingIdMeta));
+    } else if (isInserting) {
+      context.missing(_bookingIdMeta);
+    }
+    if (data.containsKey('hotel_id')) {
+      context.handle(_hotelIdMeta,
+          hotelId.isAcceptableOrUnknown(data['hotel_id']!, _hotelIdMeta));
+    } else if (isInserting) {
+      context.missing(_hotelIdMeta);
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(_deletedAtMeta,
+          deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {bookingId};
+  @override
+  BookingDeletion map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BookingDeletion(
+      bookingId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}booking_id'])!,
+      hotelId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}hotel_id'])!,
+      deletedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}deleted_at'])!,
+    );
+  }
+
+  @override
+  $BookingDeletionsTable createAlias(String alias) {
+    return $BookingDeletionsTable(attachedDatabase, alias);
+  }
+}
+
+class BookingDeletion extends DataClass implements Insertable<BookingDeletion> {
+  final String bookingId;
+  final String hotelId;
+  final DateTime deletedAt;
+  const BookingDeletion(
+      {required this.bookingId,
+      required this.hotelId,
+      required this.deletedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['booking_id'] = Variable<String>(bookingId);
+    map['hotel_id'] = Variable<String>(hotelId);
+    map['deleted_at'] = Variable<DateTime>(deletedAt);
+    return map;
+  }
+
+  BookingDeletionsCompanion toCompanion(bool nullToAbsent) {
+    return BookingDeletionsCompanion(
+      bookingId: Value(bookingId),
+      hotelId: Value(hotelId),
+      deletedAt: Value(deletedAt),
+    );
+  }
+
+  factory BookingDeletion.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BookingDeletion(
+      bookingId: serializer.fromJson<String>(json['bookingId']),
+      hotelId: serializer.fromJson<String>(json['hotelId']),
+      deletedAt: serializer.fromJson<DateTime>(json['deletedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'bookingId': serializer.toJson<String>(bookingId),
+      'hotelId': serializer.toJson<String>(hotelId),
+      'deletedAt': serializer.toJson<DateTime>(deletedAt),
+    };
+  }
+
+  BookingDeletion copyWith(
+          {String? bookingId, String? hotelId, DateTime? deletedAt}) =>
+      BookingDeletion(
+        bookingId: bookingId ?? this.bookingId,
+        hotelId: hotelId ?? this.hotelId,
+        deletedAt: deletedAt ?? this.deletedAt,
+      );
+  BookingDeletion copyWithCompanion(BookingDeletionsCompanion data) {
+    return BookingDeletion(
+      bookingId: data.bookingId.present ? data.bookingId.value : this.bookingId,
+      hotelId: data.hotelId.present ? data.hotelId.value : this.hotelId,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BookingDeletion(')
+          ..write('bookingId: $bookingId, ')
+          ..write('hotelId: $hotelId, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(bookingId, hotelId, deletedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BookingDeletion &&
+          other.bookingId == this.bookingId &&
+          other.hotelId == this.hotelId &&
+          other.deletedAt == this.deletedAt);
+}
+
+class BookingDeletionsCompanion extends UpdateCompanion<BookingDeletion> {
+  final Value<String> bookingId;
+  final Value<String> hotelId;
+  final Value<DateTime> deletedAt;
+  final Value<int> rowid;
+  const BookingDeletionsCompanion({
+    this.bookingId = const Value.absent(),
+    this.hotelId = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BookingDeletionsCompanion.insert({
+    required String bookingId,
+    required String hotelId,
+    this.deletedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  })  : bookingId = Value(bookingId),
+        hotelId = Value(hotelId);
+  static Insertable<BookingDeletion> custom({
+    Expression<String>? bookingId,
+    Expression<String>? hotelId,
+    Expression<DateTime>? deletedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (bookingId != null) 'booking_id': bookingId,
+      if (hotelId != null) 'hotel_id': hotelId,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BookingDeletionsCompanion copyWith(
+      {Value<String>? bookingId,
+      Value<String>? hotelId,
+      Value<DateTime>? deletedAt,
+      Value<int>? rowid}) {
+    return BookingDeletionsCompanion(
+      bookingId: bookingId ?? this.bookingId,
+      hotelId: hotelId ?? this.hotelId,
+      deletedAt: deletedAt ?? this.deletedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (bookingId.present) {
+      map['booking_id'] = Variable<String>(bookingId.value);
+    }
+    if (hotelId.present) {
+      map['hotel_id'] = Variable<String>(hotelId.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BookingDeletionsCompanion(')
+          ..write('bookingId: $bookingId, ')
+          ..write('hotelId: $hotelId, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -5106,6 +6426,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $MessageTemplatesTable(this);
   late final $MessagesLogTable messagesLog = $MessagesLogTable(this);
   late final $GuestDocumentsTable guestDocuments = $GuestDocumentsTable(this);
+  late final $RoomServiceOrdersTable roomServiceOrders =
+      $RoomServiceOrdersTable(this);
+  late final $BookingDeletionsTable bookingDeletions =
+      $BookingDeletionsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -5121,7 +6445,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         users,
         messageTemplates,
         messagesLog,
-        guestDocuments
+        guestDocuments,
+        roomServiceOrders,
+        bookingDeletions
       ];
 }
 
@@ -5272,6 +6598,23 @@ final class $$HotelsTableReferences
         .filter((f) => f.hotelId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_messagesLogRefsTable($_db));
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: cache));
+  }
+
+  static MultiTypedResultKey<$RoomServiceOrdersTable, List<RoomServiceOrder>>
+      _roomServiceOrdersRefsTable(_$AppDatabase db) =>
+          MultiTypedResultKey.fromTable(db.roomServiceOrders,
+              aliasName: $_aliasNameGenerator(
+                  db.hotels.id, db.roomServiceOrders.hotelId));
+
+  $$RoomServiceOrdersTableProcessedTableManager get roomServiceOrdersRefs {
+    final manager =
+        $$RoomServiceOrdersTableTableManager($_db, $_db.roomServiceOrders)
+            .filter((f) => f.hotelId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache =
+        $_typedResult.readTableOrNull(_roomServiceOrdersRefsTable($_db));
     return ProcessedTableManager(
         manager.$state.copyWith(prefetchedData: cache));
   }
@@ -5484,6 +6827,27 @@ class $$HotelsTableFilterComposer
             $$MessagesLogTableFilterComposer(
               $db: $db,
               $table: $db.messagesLog,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return f(composer);
+  }
+
+  Expression<bool> roomServiceOrdersRefs(
+      Expression<bool> Function($$RoomServiceOrdersTableFilterComposer f) f) {
+    final $$RoomServiceOrdersTableFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.id,
+        referencedTable: $db.roomServiceOrders,
+        getReferencedColumn: (t) => t.hotelId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$RoomServiceOrdersTableFilterComposer(
+              $db: $db,
+              $table: $db.roomServiceOrders,
               $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
               joinBuilder: joinBuilder,
               $removeJoinBuilderFromRootComposer:
@@ -5754,6 +7118,28 @@ class $$HotelsTableAnnotationComposer
             ));
     return f(composer);
   }
+
+  Expression<T> roomServiceOrdersRefs<T extends Object>(
+      Expression<T> Function($$RoomServiceOrdersTableAnnotationComposer a) f) {
+    final $$RoomServiceOrdersTableAnnotationComposer composer =
+        $composerBuilder(
+            composer: this,
+            getCurrentColumn: (t) => t.id,
+            referencedTable: $db.roomServiceOrders,
+            getReferencedColumn: (t) => t.hotelId,
+            builder: (joinBuilder,
+                    {$addJoinBuilderToRootComposer,
+                    $removeJoinBuilderFromRootComposer}) =>
+                $$RoomServiceOrdersTableAnnotationComposer(
+                  $db: $db,
+                  $table: $db.roomServiceOrders,
+                  $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                  joinBuilder: joinBuilder,
+                  $removeJoinBuilderFromRootComposer:
+                      $removeJoinBuilderFromRootComposer,
+                ));
+    return f(composer);
+  }
 }
 
 class $$HotelsTableTableManager extends RootTableManager<
@@ -5775,7 +7161,8 @@ class $$HotelsTableTableManager extends RootTableManager<
         bool expensesRefs,
         bool usersRefs,
         bool messageTemplatesRefs,
-        bool messagesLogRefs})> {
+        bool messagesLogRefs,
+        bool roomServiceOrdersRefs})> {
   $$HotelsTableTableManager(_$AppDatabase db, $HotelsTable table)
       : super(TableManagerState(
           db: db,
@@ -5858,7 +7245,8 @@ class $$HotelsTableTableManager extends RootTableManager<
               expensesRefs = false,
               usersRefs = false,
               messageTemplatesRefs = false,
-              messagesLogRefs = false}) {
+              messagesLogRefs = false,
+              roomServiceOrdersRefs = false}) {
             return PrefetchHooks(
               db: db,
               explicitlyWatchedTables: [
@@ -5869,7 +7257,8 @@ class $$HotelsTableTableManager extends RootTableManager<
                 if (expensesRefs) db.expenses,
                 if (usersRefs) db.users,
                 if (messageTemplatesRefs) db.messageTemplates,
-                if (messagesLogRefs) db.messagesLog
+                if (messagesLogRefs) db.messagesLog,
+                if (roomServiceOrdersRefs) db.roomServiceOrders
               ],
               addJoins: null,
               getPrefetchedDataCallback: (items) async {
@@ -5966,6 +7355,19 @@ class $$HotelsTableTableManager extends RootTableManager<
                         referencedItemsForCurrentItem: (item,
                                 referencedItems) =>
                             referencedItems.where((e) => e.hotelId == item.id),
+                        typedResults: items),
+                  if (roomServiceOrdersRefs)
+                    await $_getPrefetchedData<Hotel, $HotelsTable,
+                            RoomServiceOrder>(
+                        currentTable: table,
+                        referencedTable: $$HotelsTableReferences
+                            ._roomServiceOrdersRefsTable(db),
+                        managerFromTypedResult: (p0) =>
+                            $$HotelsTableReferences(db, table, p0)
+                                .roomServiceOrdersRefs,
+                        referencedItemsForCurrentItem: (item,
+                                referencedItems) =>
+                            referencedItems.where((e) => e.hotelId == item.id),
                         typedResults: items)
                 ];
               },
@@ -5993,7 +7395,8 @@ typedef $$HotelsTableProcessedTableManager = ProcessedTableManager<
         bool expensesRefs,
         bool usersRefs,
         bool messageTemplatesRefs,
-        bool messagesLogRefs})>;
+        bool messagesLogRefs,
+        bool roomServiceOrdersRefs})>;
 typedef $$RoomTypesTableCreateCompanionBuilder = RoomTypesCompanion Function({
   required String id,
   required String hotelId,
@@ -6374,6 +7777,8 @@ typedef $$RoomsTableCreateCompanionBuilder = RoomsCompanion Function({
   Value<String> status,
   Value<int> sortOrder,
   Value<DateTime?> updatedAt,
+  Value<bool> isCaravan,
+  Value<String?> licensePlate,
   Value<int> rowid,
 });
 typedef $$RoomsTableUpdateCompanionBuilder = RoomsCompanion Function({
@@ -6385,6 +7790,8 @@ typedef $$RoomsTableUpdateCompanionBuilder = RoomsCompanion Function({
   Value<String> status,
   Value<int> sortOrder,
   Value<DateTime?> updatedAt,
+  Value<bool> isCaravan,
+  Value<String?> licensePlate,
   Value<int> rowid,
 });
 
@@ -6433,6 +7840,23 @@ final class $$RoomsTableReferences
     return ProcessedTableManager(
         manager.$state.copyWith(prefetchedData: cache));
   }
+
+  static MultiTypedResultKey<$RoomServiceOrdersTable, List<RoomServiceOrder>>
+      _roomServiceOrdersRefsTable(_$AppDatabase db) =>
+          MultiTypedResultKey.fromTable(db.roomServiceOrders,
+              aliasName: $_aliasNameGenerator(
+                  db.rooms.id, db.roomServiceOrders.roomId));
+
+  $$RoomServiceOrdersTableProcessedTableManager get roomServiceOrdersRefs {
+    final manager =
+        $$RoomServiceOrdersTableTableManager($_db, $_db.roomServiceOrders)
+            .filter((f) => f.roomId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache =
+        $_typedResult.readTableOrNull(_roomServiceOrdersRefsTable($_db));
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: cache));
+  }
 }
 
 class $$RoomsTableFilterComposer extends Composer<_$AppDatabase, $RoomsTable> {
@@ -6460,6 +7884,12 @@ class $$RoomsTableFilterComposer extends Composer<_$AppDatabase, $RoomsTable> {
 
   ColumnFilters<DateTime> get updatedAt => $composableBuilder(
       column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isCaravan => $composableBuilder(
+      column: $table.isCaravan, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get licensePlate => $composableBuilder(
+      column: $table.licensePlate, builder: (column) => ColumnFilters(column));
 
   $$HotelsTableFilterComposer get hotelId {
     final $$HotelsTableFilterComposer composer = $composerBuilder(
@@ -6521,6 +7951,27 @@ class $$RoomsTableFilterComposer extends Composer<_$AppDatabase, $RoomsTable> {
             ));
     return f(composer);
   }
+
+  Expression<bool> roomServiceOrdersRefs(
+      Expression<bool> Function($$RoomServiceOrdersTableFilterComposer f) f) {
+    final $$RoomServiceOrdersTableFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.id,
+        referencedTable: $db.roomServiceOrders,
+        getReferencedColumn: (t) => t.roomId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$RoomServiceOrdersTableFilterComposer(
+              $db: $db,
+              $table: $db.roomServiceOrders,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return f(composer);
+  }
 }
 
 class $$RoomsTableOrderingComposer
@@ -6549,6 +8000,13 @@ class $$RoomsTableOrderingComposer
 
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
       column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isCaravan => $composableBuilder(
+      column: $table.isCaravan, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get licensePlate => $composableBuilder(
+      column: $table.licensePlate,
+      builder: (column) => ColumnOrderings(column));
 
   $$HotelsTableOrderingComposer get hotelId {
     final $$HotelsTableOrderingComposer composer = $composerBuilder(
@@ -6618,6 +8076,12 @@ class $$RoomsTableAnnotationComposer
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
+  GeneratedColumn<bool> get isCaravan =>
+      $composableBuilder(column: $table.isCaravan, builder: (column) => column);
+
+  GeneratedColumn<String> get licensePlate => $composableBuilder(
+      column: $table.licensePlate, builder: (column) => column);
+
   $$HotelsTableAnnotationComposer get hotelId {
     final $$HotelsTableAnnotationComposer composer = $composerBuilder(
         composer: this,
@@ -6678,6 +8142,28 @@ class $$RoomsTableAnnotationComposer
             ));
     return f(composer);
   }
+
+  Expression<T> roomServiceOrdersRefs<T extends Object>(
+      Expression<T> Function($$RoomServiceOrdersTableAnnotationComposer a) f) {
+    final $$RoomServiceOrdersTableAnnotationComposer composer =
+        $composerBuilder(
+            composer: this,
+            getCurrentColumn: (t) => t.id,
+            referencedTable: $db.roomServiceOrders,
+            getReferencedColumn: (t) => t.roomId,
+            builder: (joinBuilder,
+                    {$addJoinBuilderToRootComposer,
+                    $removeJoinBuilderFromRootComposer}) =>
+                $$RoomServiceOrdersTableAnnotationComposer(
+                  $db: $db,
+                  $table: $db.roomServiceOrders,
+                  $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                  joinBuilder: joinBuilder,
+                  $removeJoinBuilderFromRootComposer:
+                      $removeJoinBuilderFromRootComposer,
+                ));
+    return f(composer);
+  }
 }
 
 class $$RoomsTableTableManager extends RootTableManager<
@@ -6692,7 +8178,10 @@ class $$RoomsTableTableManager extends RootTableManager<
     (Room, $$RoomsTableReferences),
     Room,
     PrefetchHooks Function(
-        {bool hotelId, bool roomTypeId, bool bookingsRefs})> {
+        {bool hotelId,
+        bool roomTypeId,
+        bool bookingsRefs,
+        bool roomServiceOrdersRefs})> {
   $$RoomsTableTableManager(_$AppDatabase db, $RoomsTable table)
       : super(TableManagerState(
           db: db,
@@ -6712,6 +8201,8 @@ class $$RoomsTableTableManager extends RootTableManager<
             Value<String> status = const Value.absent(),
             Value<int> sortOrder = const Value.absent(),
             Value<DateTime?> updatedAt = const Value.absent(),
+            Value<bool> isCaravan = const Value.absent(),
+            Value<String?> licensePlate = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               RoomsCompanion(
@@ -6723,6 +8214,8 @@ class $$RoomsTableTableManager extends RootTableManager<
             status: status,
             sortOrder: sortOrder,
             updatedAt: updatedAt,
+            isCaravan: isCaravan,
+            licensePlate: licensePlate,
             rowid: rowid,
           ),
           createCompanionCallback: ({
@@ -6734,6 +8227,8 @@ class $$RoomsTableTableManager extends RootTableManager<
             Value<String> status = const Value.absent(),
             Value<int> sortOrder = const Value.absent(),
             Value<DateTime?> updatedAt = const Value.absent(),
+            Value<bool> isCaravan = const Value.absent(),
+            Value<String?> licensePlate = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               RoomsCompanion.insert(
@@ -6745,6 +8240,8 @@ class $$RoomsTableTableManager extends RootTableManager<
             status: status,
             sortOrder: sortOrder,
             updatedAt: updatedAt,
+            isCaravan: isCaravan,
+            licensePlate: licensePlate,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0
@@ -6752,10 +8249,16 @@ class $$RoomsTableTableManager extends RootTableManager<
                   (e.readTable(table), $$RoomsTableReferences(db, table, e)))
               .toList(),
           prefetchHooksCallback: (
-              {hotelId = false, roomTypeId = false, bookingsRefs = false}) {
+              {hotelId = false,
+              roomTypeId = false,
+              bookingsRefs = false,
+              roomServiceOrdersRefs = false}) {
             return PrefetchHooks(
               db: db,
-              explicitlyWatchedTables: [if (bookingsRefs) db.bookings],
+              explicitlyWatchedTables: [
+                if (bookingsRefs) db.bookings,
+                if (roomServiceOrdersRefs) db.roomServiceOrders
+              ],
               addJoins: <
                   T extends TableManagerState<
                       dynamic,
@@ -6803,6 +8306,19 @@ class $$RoomsTableTableManager extends RootTableManager<
                         referencedItemsForCurrentItem: (item,
                                 referencedItems) =>
                             referencedItems.where((e) => e.roomId == item.id),
+                        typedResults: items),
+                  if (roomServiceOrdersRefs)
+                    await $_getPrefetchedData<Room, $RoomsTable,
+                            RoomServiceOrder>(
+                        currentTable: table,
+                        referencedTable: $$RoomsTableReferences
+                            ._roomServiceOrdersRefsTable(db),
+                        managerFromTypedResult: (p0) =>
+                            $$RoomsTableReferences(db, table, p0)
+                                .roomServiceOrdersRefs,
+                        referencedItemsForCurrentItem: (item,
+                                referencedItems) =>
+                            referencedItems.where((e) => e.roomId == item.id),
                         typedResults: items)
                 ];
               },
@@ -6822,7 +8338,11 @@ typedef $$RoomsTableProcessedTableManager = ProcessedTableManager<
     $$RoomsTableUpdateCompanionBuilder,
     (Room, $$RoomsTableReferences),
     Room,
-    PrefetchHooks Function({bool hotelId, bool roomTypeId, bool bookingsRefs})>;
+    PrefetchHooks Function(
+        {bool hotelId,
+        bool roomTypeId,
+        bool bookingsRefs,
+        bool roomServiceOrdersRefs})>;
 typedef $$GuestsTableCreateCompanionBuilder = GuestsCompanion Function({
   required String id,
   required String hotelId,
@@ -6835,6 +8355,9 @@ typedef $$GuestsTableCreateCompanionBuilder = GuestsCompanion Function({
   Value<double> totalSpent,
   Value<bool> isBanned,
   Value<String?> notes,
+  Value<String?> identityNo,
+  Value<DateTime?> birthDate,
+  Value<String?> gender,
   Value<DateTime> createdAt,
   Value<DateTime?> updatedAt,
   Value<int> rowid,
@@ -6851,6 +8374,9 @@ typedef $$GuestsTableUpdateCompanionBuilder = GuestsCompanion Function({
   Value<double> totalSpent,
   Value<bool> isBanned,
   Value<String?> notes,
+  Value<String?> identityNo,
+  Value<DateTime?> birthDate,
+  Value<String?> gender,
   Value<DateTime> createdAt,
   Value<DateTime?> updatedAt,
   Value<int> rowid,
@@ -6957,6 +8483,15 @@ class $$GuestsTableFilterComposer
 
   ColumnFilters<String> get notes => $composableBuilder(
       column: $table.notes, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get identityNo => $composableBuilder(
+      column: $table.identityNo, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get birthDate => $composableBuilder(
+      column: $table.birthDate, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get gender => $composableBuilder(
+      column: $table.gender, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
       column: $table.createdAt, builder: (column) => ColumnFilters(column));
@@ -7087,6 +8622,15 @@ class $$GuestsTableOrderingComposer
   ColumnOrderings<String> get notes => $composableBuilder(
       column: $table.notes, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get identityNo => $composableBuilder(
+      column: $table.identityNo, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get birthDate => $composableBuilder(
+      column: $table.birthDate, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get gender => $composableBuilder(
+      column: $table.gender, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
       column: $table.createdAt, builder: (column) => ColumnOrderings(column));
 
@@ -7152,6 +8696,15 @@ class $$GuestsTableAnnotationComposer
 
   GeneratedColumn<String> get notes =>
       $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get identityNo => $composableBuilder(
+      column: $table.identityNo, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get birthDate =>
+      $composableBuilder(column: $table.birthDate, builder: (column) => column);
+
+  GeneratedColumn<String> get gender =>
+      $composableBuilder(column: $table.gender, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -7281,6 +8834,9 @@ class $$GuestsTableTableManager extends RootTableManager<
             Value<double> totalSpent = const Value.absent(),
             Value<bool> isBanned = const Value.absent(),
             Value<String?> notes = const Value.absent(),
+            Value<String?> identityNo = const Value.absent(),
+            Value<DateTime?> birthDate = const Value.absent(),
+            Value<String?> gender = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime?> updatedAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
@@ -7297,6 +8853,9 @@ class $$GuestsTableTableManager extends RootTableManager<
             totalSpent: totalSpent,
             isBanned: isBanned,
             notes: notes,
+            identityNo: identityNo,
+            birthDate: birthDate,
+            gender: gender,
             createdAt: createdAt,
             updatedAt: updatedAt,
             rowid: rowid,
@@ -7313,6 +8872,9 @@ class $$GuestsTableTableManager extends RootTableManager<
             Value<double> totalSpent = const Value.absent(),
             Value<bool> isBanned = const Value.absent(),
             Value<String?> notes = const Value.absent(),
+            Value<String?> identityNo = const Value.absent(),
+            Value<DateTime?> birthDate = const Value.absent(),
+            Value<String?> gender = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime?> updatedAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
@@ -7329,6 +8891,9 @@ class $$GuestsTableTableManager extends RootTableManager<
             totalSpent: totalSpent,
             isBanned: isBanned,
             notes: notes,
+            identityNo: identityNo,
+            birthDate: birthDate,
+            gender: gender,
             createdAt: createdAt,
             updatedAt: updatedAt,
             rowid: rowid,
@@ -7451,6 +9016,15 @@ typedef $$BookingsTableCreateCompanionBuilder = BookingsCompanion Function({
   Value<bool> isHourly,
   Value<DateTime> createdAt,
   Value<DateTime?> updatedAt,
+  Value<double?> odometerStart,
+  Value<double?> odometerEnd,
+  Value<String?> fuelLevel,
+  Value<String?> fuelLevelReturn,
+  Value<double?> depositAmount,
+  Value<String?> deliveryLocation,
+  Value<String?> returnLocation,
+  Value<DateTime?> holdUntil,
+  Value<DateTime?> paymentDueAt,
   Value<int> rowid,
 });
 typedef $$BookingsTableUpdateCompanionBuilder = BookingsCompanion Function({
@@ -7468,6 +9042,15 @@ typedef $$BookingsTableUpdateCompanionBuilder = BookingsCompanion Function({
   Value<bool> isHourly,
   Value<DateTime> createdAt,
   Value<DateTime?> updatedAt,
+  Value<double?> odometerStart,
+  Value<double?> odometerEnd,
+  Value<String?> fuelLevel,
+  Value<String?> fuelLevelReturn,
+  Value<double?> depositAmount,
+  Value<String?> deliveryLocation,
+  Value<String?> returnLocation,
+  Value<DateTime?> holdUntil,
+  Value<DateTime?> paymentDueAt,
   Value<int> rowid,
 });
 
@@ -7574,6 +9157,36 @@ class $$BookingsTableFilterComposer
 
   ColumnFilters<DateTime> get updatedAt => $composableBuilder(
       column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get odometerStart => $composableBuilder(
+      column: $table.odometerStart, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get odometerEnd => $composableBuilder(
+      column: $table.odometerEnd, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get fuelLevel => $composableBuilder(
+      column: $table.fuelLevel, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get fuelLevelReturn => $composableBuilder(
+      column: $table.fuelLevelReturn,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get depositAmount => $composableBuilder(
+      column: $table.depositAmount, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get deliveryLocation => $composableBuilder(
+      column: $table.deliveryLocation,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get returnLocation => $composableBuilder(
+      column: $table.returnLocation,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get holdUntil => $composableBuilder(
+      column: $table.holdUntil, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get paymentDueAt => $composableBuilder(
+      column: $table.paymentDueAt, builder: (column) => ColumnFilters(column));
 
   $$HotelsTableFilterComposer get hotelId {
     final $$HotelsTableFilterComposer composer = $composerBuilder(
@@ -7700,6 +9313,39 @@ class $$BookingsTableOrderingComposer
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
       column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<double> get odometerStart => $composableBuilder(
+      column: $table.odometerStart,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get odometerEnd => $composableBuilder(
+      column: $table.odometerEnd, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get fuelLevel => $composableBuilder(
+      column: $table.fuelLevel, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get fuelLevelReturn => $composableBuilder(
+      column: $table.fuelLevelReturn,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get depositAmount => $composableBuilder(
+      column: $table.depositAmount,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get deliveryLocation => $composableBuilder(
+      column: $table.deliveryLocation,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get returnLocation => $composableBuilder(
+      column: $table.returnLocation,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get holdUntil => $composableBuilder(
+      column: $table.holdUntil, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get paymentDueAt => $composableBuilder(
+      column: $table.paymentDueAt,
+      builder: (column) => ColumnOrderings(column));
+
   $$HotelsTableOrderingComposer get hotelId {
     final $$HotelsTableOrderingComposer composer = $composerBuilder(
         composer: this,
@@ -7802,6 +9448,33 @@ class $$BookingsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<double> get odometerStart => $composableBuilder(
+      column: $table.odometerStart, builder: (column) => column);
+
+  GeneratedColumn<double> get odometerEnd => $composableBuilder(
+      column: $table.odometerEnd, builder: (column) => column);
+
+  GeneratedColumn<String> get fuelLevel =>
+      $composableBuilder(column: $table.fuelLevel, builder: (column) => column);
+
+  GeneratedColumn<String> get fuelLevelReturn => $composableBuilder(
+      column: $table.fuelLevelReturn, builder: (column) => column);
+
+  GeneratedColumn<double> get depositAmount => $composableBuilder(
+      column: $table.depositAmount, builder: (column) => column);
+
+  GeneratedColumn<String> get deliveryLocation => $composableBuilder(
+      column: $table.deliveryLocation, builder: (column) => column);
+
+  GeneratedColumn<String> get returnLocation => $composableBuilder(
+      column: $table.returnLocation, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get holdUntil =>
+      $composableBuilder(column: $table.holdUntil, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get paymentDueAt => $composableBuilder(
+      column: $table.paymentDueAt, builder: (column) => column);
 
   $$HotelsTableAnnotationComposer get hotelId {
     final $$HotelsTableAnnotationComposer composer = $composerBuilder(
@@ -7923,6 +9596,15 @@ class $$BookingsTableTableManager extends RootTableManager<
             Value<bool> isHourly = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime?> updatedAt = const Value.absent(),
+            Value<double?> odometerStart = const Value.absent(),
+            Value<double?> odometerEnd = const Value.absent(),
+            Value<String?> fuelLevel = const Value.absent(),
+            Value<String?> fuelLevelReturn = const Value.absent(),
+            Value<double?> depositAmount = const Value.absent(),
+            Value<String?> deliveryLocation = const Value.absent(),
+            Value<String?> returnLocation = const Value.absent(),
+            Value<DateTime?> holdUntil = const Value.absent(),
+            Value<DateTime?> paymentDueAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               BookingsCompanion(
@@ -7940,6 +9622,15 @@ class $$BookingsTableTableManager extends RootTableManager<
             isHourly: isHourly,
             createdAt: createdAt,
             updatedAt: updatedAt,
+            odometerStart: odometerStart,
+            odometerEnd: odometerEnd,
+            fuelLevel: fuelLevel,
+            fuelLevelReturn: fuelLevelReturn,
+            depositAmount: depositAmount,
+            deliveryLocation: deliveryLocation,
+            returnLocation: returnLocation,
+            holdUntil: holdUntil,
+            paymentDueAt: paymentDueAt,
             rowid: rowid,
           ),
           createCompanionCallback: ({
@@ -7957,6 +9648,15 @@ class $$BookingsTableTableManager extends RootTableManager<
             Value<bool> isHourly = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime?> updatedAt = const Value.absent(),
+            Value<double?> odometerStart = const Value.absent(),
+            Value<double?> odometerEnd = const Value.absent(),
+            Value<String?> fuelLevel = const Value.absent(),
+            Value<String?> fuelLevelReturn = const Value.absent(),
+            Value<double?> depositAmount = const Value.absent(),
+            Value<String?> deliveryLocation = const Value.absent(),
+            Value<String?> returnLocation = const Value.absent(),
+            Value<DateTime?> holdUntil = const Value.absent(),
+            Value<DateTime?> paymentDueAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               BookingsCompanion.insert(
@@ -7974,6 +9674,15 @@ class $$BookingsTableTableManager extends RootTableManager<
             isHourly: isHourly,
             createdAt: createdAt,
             updatedAt: updatedAt,
+            odometerStart: odometerStart,
+            odometerEnd: odometerEnd,
+            fuelLevel: fuelLevel,
+            fuelLevelReturn: fuelLevelReturn,
+            depositAmount: depositAmount,
+            deliveryLocation: deliveryLocation,
+            returnLocation: returnLocation,
+            holdUntil: holdUntil,
+            paymentDueAt: paymentDueAt,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0
@@ -9974,6 +11683,562 @@ typedef $$GuestDocumentsTableProcessedTableManager = ProcessedTableManager<
     (GuestDocument, $$GuestDocumentsTableReferences),
     GuestDocument,
     PrefetchHooks Function({bool guestId})>;
+typedef $$RoomServiceOrdersTableCreateCompanionBuilder
+    = RoomServiceOrdersCompanion Function({
+  required String id,
+  required String hotelId,
+  required String roomId,
+  required String itemName,
+  Value<int> quantity,
+  required double price,
+  Value<String?> notes,
+  Value<String> status,
+  Value<DateTime> createdAt,
+  Value<int> rowid,
+});
+typedef $$RoomServiceOrdersTableUpdateCompanionBuilder
+    = RoomServiceOrdersCompanion Function({
+  Value<String> id,
+  Value<String> hotelId,
+  Value<String> roomId,
+  Value<String> itemName,
+  Value<int> quantity,
+  Value<double> price,
+  Value<String?> notes,
+  Value<String> status,
+  Value<DateTime> createdAt,
+  Value<int> rowid,
+});
+
+final class $$RoomServiceOrdersTableReferences extends BaseReferences<
+    _$AppDatabase, $RoomServiceOrdersTable, RoomServiceOrder> {
+  $$RoomServiceOrdersTableReferences(
+      super.$_db, super.$_table, super.$_typedResult);
+
+  static $HotelsTable _hotelIdTable(_$AppDatabase db) => db.hotels.createAlias(
+      $_aliasNameGenerator(db.roomServiceOrders.hotelId, db.hotels.id));
+
+  $$HotelsTableProcessedTableManager get hotelId {
+    final $_column = $_itemColumn<String>('hotel_id')!;
+
+    final manager = $$HotelsTableTableManager($_db, $_db.hotels)
+        .filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_hotelIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: [item]));
+  }
+
+  static $RoomsTable _roomIdTable(_$AppDatabase db) => db.rooms.createAlias(
+      $_aliasNameGenerator(db.roomServiceOrders.roomId, db.rooms.id));
+
+  $$RoomsTableProcessedTableManager get roomId {
+    final $_column = $_itemColumn<String>('room_id')!;
+
+    final manager = $$RoomsTableTableManager($_db, $_db.rooms)
+        .filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_roomIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: [item]));
+  }
+}
+
+class $$RoomServiceOrdersTableFilterComposer
+    extends Composer<_$AppDatabase, $RoomServiceOrdersTable> {
+  $$RoomServiceOrdersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get itemName => $composableBuilder(
+      column: $table.itemName, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get quantity => $composableBuilder(
+      column: $table.quantity, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get price => $composableBuilder(
+      column: $table.price, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get notes => $composableBuilder(
+      column: $table.notes, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get status => $composableBuilder(
+      column: $table.status, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnFilters(column));
+
+  $$HotelsTableFilterComposer get hotelId {
+    final $$HotelsTableFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.hotelId,
+        referencedTable: $db.hotels,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$HotelsTableFilterComposer(
+              $db: $db,
+              $table: $db.hotels,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+
+  $$RoomsTableFilterComposer get roomId {
+    final $$RoomsTableFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.roomId,
+        referencedTable: $db.rooms,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$RoomsTableFilterComposer(
+              $db: $db,
+              $table: $db.rooms,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $$RoomServiceOrdersTableOrderingComposer
+    extends Composer<_$AppDatabase, $RoomServiceOrdersTable> {
+  $$RoomServiceOrdersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get itemName => $composableBuilder(
+      column: $table.itemName, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get quantity => $composableBuilder(
+      column: $table.quantity, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get price => $composableBuilder(
+      column: $table.price, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+      column: $table.notes, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get status => $composableBuilder(
+      column: $table.status, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  $$HotelsTableOrderingComposer get hotelId {
+    final $$HotelsTableOrderingComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.hotelId,
+        referencedTable: $db.hotels,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$HotelsTableOrderingComposer(
+              $db: $db,
+              $table: $db.hotels,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+
+  $$RoomsTableOrderingComposer get roomId {
+    final $$RoomsTableOrderingComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.roomId,
+        referencedTable: $db.rooms,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$RoomsTableOrderingComposer(
+              $db: $db,
+              $table: $db.rooms,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $$RoomServiceOrdersTableAnnotationComposer
+    extends Composer<_$AppDatabase, $RoomServiceOrdersTable> {
+  $$RoomServiceOrdersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get itemName =>
+      $composableBuilder(column: $table.itemName, builder: (column) => column);
+
+  GeneratedColumn<int> get quantity =>
+      $composableBuilder(column: $table.quantity, builder: (column) => column);
+
+  GeneratedColumn<double> get price =>
+      $composableBuilder(column: $table.price, builder: (column) => column);
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$HotelsTableAnnotationComposer get hotelId {
+    final $$HotelsTableAnnotationComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.hotelId,
+        referencedTable: $db.hotels,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$HotelsTableAnnotationComposer(
+              $db: $db,
+              $table: $db.hotels,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+
+  $$RoomsTableAnnotationComposer get roomId {
+    final $$RoomsTableAnnotationComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.roomId,
+        referencedTable: $db.rooms,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$RoomsTableAnnotationComposer(
+              $db: $db,
+              $table: $db.rooms,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $$RoomServiceOrdersTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $RoomServiceOrdersTable,
+    RoomServiceOrder,
+    $$RoomServiceOrdersTableFilterComposer,
+    $$RoomServiceOrdersTableOrderingComposer,
+    $$RoomServiceOrdersTableAnnotationComposer,
+    $$RoomServiceOrdersTableCreateCompanionBuilder,
+    $$RoomServiceOrdersTableUpdateCompanionBuilder,
+    (RoomServiceOrder, $$RoomServiceOrdersTableReferences),
+    RoomServiceOrder,
+    PrefetchHooks Function({bool hotelId, bool roomId})> {
+  $$RoomServiceOrdersTableTableManager(
+      _$AppDatabase db, $RoomServiceOrdersTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RoomServiceOrdersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RoomServiceOrdersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RoomServiceOrdersTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> hotelId = const Value.absent(),
+            Value<String> roomId = const Value.absent(),
+            Value<String> itemName = const Value.absent(),
+            Value<int> quantity = const Value.absent(),
+            Value<double> price = const Value.absent(),
+            Value<String?> notes = const Value.absent(),
+            Value<String> status = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              RoomServiceOrdersCompanion(
+            id: id,
+            hotelId: hotelId,
+            roomId: roomId,
+            itemName: itemName,
+            quantity: quantity,
+            price: price,
+            notes: notes,
+            status: status,
+            createdAt: createdAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String hotelId,
+            required String roomId,
+            required String itemName,
+            Value<int> quantity = const Value.absent(),
+            required double price,
+            Value<String?> notes = const Value.absent(),
+            Value<String> status = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              RoomServiceOrdersCompanion.insert(
+            id: id,
+            hotelId: hotelId,
+            roomId: roomId,
+            itemName: itemName,
+            quantity: quantity,
+            price: price,
+            notes: notes,
+            status: status,
+            createdAt: createdAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable(table),
+                    $$RoomServiceOrdersTableReferences(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: ({hotelId = false, roomId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins: <
+                  T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic>>(state) {
+                if (hotelId) {
+                  state = state.withJoin(
+                    currentTable: table,
+                    currentColumn: table.hotelId,
+                    referencedTable:
+                        $$RoomServiceOrdersTableReferences._hotelIdTable(db),
+                    referencedColumn:
+                        $$RoomServiceOrdersTableReferences._hotelIdTable(db).id,
+                  ) as T;
+                }
+                if (roomId) {
+                  state = state.withJoin(
+                    currentTable: table,
+                    currentColumn: table.roomId,
+                    referencedTable:
+                        $$RoomServiceOrdersTableReferences._roomIdTable(db),
+                    referencedColumn:
+                        $$RoomServiceOrdersTableReferences._roomIdTable(db).id,
+                  ) as T;
+                }
+
+                return state;
+              },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ));
+}
+
+typedef $$RoomServiceOrdersTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $RoomServiceOrdersTable,
+    RoomServiceOrder,
+    $$RoomServiceOrdersTableFilterComposer,
+    $$RoomServiceOrdersTableOrderingComposer,
+    $$RoomServiceOrdersTableAnnotationComposer,
+    $$RoomServiceOrdersTableCreateCompanionBuilder,
+    $$RoomServiceOrdersTableUpdateCompanionBuilder,
+    (RoomServiceOrder, $$RoomServiceOrdersTableReferences),
+    RoomServiceOrder,
+    PrefetchHooks Function({bool hotelId, bool roomId})>;
+typedef $$BookingDeletionsTableCreateCompanionBuilder
+    = BookingDeletionsCompanion Function({
+  required String bookingId,
+  required String hotelId,
+  Value<DateTime> deletedAt,
+  Value<int> rowid,
+});
+typedef $$BookingDeletionsTableUpdateCompanionBuilder
+    = BookingDeletionsCompanion Function({
+  Value<String> bookingId,
+  Value<String> hotelId,
+  Value<DateTime> deletedAt,
+  Value<int> rowid,
+});
+
+class $$BookingDeletionsTableFilterComposer
+    extends Composer<_$AppDatabase, $BookingDeletionsTable> {
+  $$BookingDeletionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get bookingId => $composableBuilder(
+      column: $table.bookingId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get hotelId => $composableBuilder(
+      column: $table.hotelId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get deletedAt => $composableBuilder(
+      column: $table.deletedAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$BookingDeletionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $BookingDeletionsTable> {
+  $$BookingDeletionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get bookingId => $composableBuilder(
+      column: $table.bookingId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get hotelId => $composableBuilder(
+      column: $table.hotelId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get deletedAt => $composableBuilder(
+      column: $table.deletedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$BookingDeletionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BookingDeletionsTable> {
+  $$BookingDeletionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get bookingId =>
+      $composableBuilder(column: $table.bookingId, builder: (column) => column);
+
+  GeneratedColumn<String> get hotelId =>
+      $composableBuilder(column: $table.hotelId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+}
+
+class $$BookingDeletionsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $BookingDeletionsTable,
+    BookingDeletion,
+    $$BookingDeletionsTableFilterComposer,
+    $$BookingDeletionsTableOrderingComposer,
+    $$BookingDeletionsTableAnnotationComposer,
+    $$BookingDeletionsTableCreateCompanionBuilder,
+    $$BookingDeletionsTableUpdateCompanionBuilder,
+    (
+      BookingDeletion,
+      BaseReferences<_$AppDatabase, $BookingDeletionsTable, BookingDeletion>
+    ),
+    BookingDeletion,
+    PrefetchHooks Function()> {
+  $$BookingDeletionsTableTableManager(
+      _$AppDatabase db, $BookingDeletionsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BookingDeletionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BookingDeletionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BookingDeletionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> bookingId = const Value.absent(),
+            Value<String> hotelId = const Value.absent(),
+            Value<DateTime> deletedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              BookingDeletionsCompanion(
+            bookingId: bookingId,
+            hotelId: hotelId,
+            deletedAt: deletedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String bookingId,
+            required String hotelId,
+            Value<DateTime> deletedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              BookingDeletionsCompanion.insert(
+            bookingId: bookingId,
+            hotelId: hotelId,
+            deletedAt: deletedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$BookingDeletionsTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $BookingDeletionsTable,
+    BookingDeletion,
+    $$BookingDeletionsTableFilterComposer,
+    $$BookingDeletionsTableOrderingComposer,
+    $$BookingDeletionsTableAnnotationComposer,
+    $$BookingDeletionsTableCreateCompanionBuilder,
+    $$BookingDeletionsTableUpdateCompanionBuilder,
+    (
+      BookingDeletion,
+      BaseReferences<_$AppDatabase, $BookingDeletionsTable, BookingDeletion>
+    ),
+    BookingDeletion,
+    PrefetchHooks Function()>;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -10000,4 +12265,8 @@ class $AppDatabaseManager {
       $$MessagesLogTableTableManager(_db, _db.messagesLog);
   $$GuestDocumentsTableTableManager get guestDocuments =>
       $$GuestDocumentsTableTableManager(_db, _db.guestDocuments);
+  $$RoomServiceOrdersTableTableManager get roomServiceOrders =>
+      $$RoomServiceOrdersTableTableManager(_db, _db.roomServiceOrders);
+  $$BookingDeletionsTableTableManager get bookingDeletions =>
+      $$BookingDeletionsTableTableManager(_db, _db.bookingDeletions);
 }

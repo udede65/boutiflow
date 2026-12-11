@@ -144,7 +144,7 @@ final class RoomControllerProvider
           argument: null,
           retry: null,
           name: r'roomControllerProvider',
-          isAutoDispose: true,
+          isAutoDispose: false,
           dependencies: null,
           $allTransitiveDependencies: null,
         );
@@ -157,7 +157,7 @@ final class RoomControllerProvider
   RoomController create() => RoomController();
 }
 
-String _$roomControllerHash() => r'52f7c7e2ee0937593c8bf27d0b0b2f996d27e992';
+String _$roomControllerHash() => r'3c68748755feb238b84221d639630ce3d74c39db';
 
 /// Room controller for mutations (add, update, delete)
 

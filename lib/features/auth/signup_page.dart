@@ -4,10 +4,16 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/localization/app_localizations.dart';
+import '../../services/providers.dart';
 import '../../state/app_state.dart';
 
 class SignupPage extends ConsumerStatefulWidget {
-  const SignupPage({super.key});
+  /// [isAppleSignIn] / [appleEmail] can be passed explicitly; when omitted the
+  /// page detects an existing Supabase (Sign in with Apple) session itself.
+  const SignupPage({super.key, this.isAppleSignIn, this.appleEmail});
+
+  final bool? isAppleSignIn;
+  final String? appleEmail;
 
   @override
   ConsumerState<SignupPage> createState() => _SignupPageState();
@@ -20,6 +26,40 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   final _hotelNameController = TextEditingController();
   bool _isLoading = false;
   bool _obscurePassword = true;
+  String? _errorMessage;
+
+  /// Users who arrived via Sign in with Apple only provide business details:
+  /// Apple is their login, so no email/password is asked.
+  late bool _isAppleSignIn = widget.isAppleSignIn ?? false;
+  String? _appleEmail;
+
+  @override
+  void initState() {
+    super.initState();
+    _appleEmail = widget.appleEmail;
+    if (widget.isAppleSignIn == null) {
+      _detectAppleSession();
+    }
+  }
+
+  Future<void> _detectAppleSession() async {
+    final auth = ref.read(supabaseAuthServiceProvider);
+    try {
+      final user = auth.currentUser;
+      if (user == null) return;
+      var email = user.email;
+      if (email == null || email.isEmpty) {
+        email = await auth.getStoredUserEmail();
+      }
+      if (!mounted) return;
+      setState(() {
+        _isAppleSignIn = true;
+        _appleEmail ??= (email != null && email.isNotEmpty) ? email : null;
+      });
+    } catch (_) {
+      // Supabase not initialized (e.g. offline-only build): keep email form.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -132,42 +172,74 @@ class _SignupPageState extends ConsumerState<SignupPage> {
                         ),
                         const SizedBox(height: 16),
 
-                        // Email Field
-                        _buildTextField(
-                          controller: _emailController,
-                          label: l10n.t('email'),
-                          icon: Icons.email_rounded,
-                          isDark: isDark,
-                          keyboardType: TextInputType.emailAddress,
-                          validator: (value) =>
-                              value != null && value.contains('@')
-                                  ? null
-                                  : l10n.t('invalidEmail'),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Password Field
-                        _buildTextField(
-                          controller: _passwordController,
-                          label: l10n.t('password'),
-                          icon: Icons.lock_rounded,
-                          isDark: isDark,
-                          obscureText: _obscurePassword,
-                          suffixIcon: IconButton(
-                            icon: Icon(
-                              _obscurePassword
-                                  ? Icons.visibility_off
-                                  : Icons.visibility,
-                              color: subtitleColor,
+                        if (_isAppleSignIn)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: Row(
+                              children: [
+                                Icon(Icons.apple_rounded, color: subtitleColor),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _appleEmail != null
+                                        ? l10n.tf('secSignupAppleWithEmail',
+                                            {'email': _appleEmail})
+                                        : l10n.t('secSignupAppleNoEmail'),
+                                    style: GoogleFonts.inter(
+                                        color: subtitleColor, fontSize: 13),
+                                  ),
+                                ),
+                              ],
                             ),
-                            onPressed: () => setState(
-                                () => _obscurePassword = !_obscurePassword),
                           ),
-                          validator: (value) =>
-                              value != null && value.length >= 6
-                                  ? null
-                                  : l10n.t('minPasswordLength'),
-                        ),
+
+                        // Email Field
+                        if (!_isAppleSignIn) ...[
+                          _buildTextField(
+                            controller: _emailController,
+                            label: l10n.t('email'),
+                            icon: Icons.email_rounded,
+                            isDark: isDark,
+                            keyboardType: TextInputType.emailAddress,
+                            validator: (value) =>
+                                value != null && value.contains('@')
+                                    ? null
+                                    : l10n.t('invalidEmail'),
+                          ),
+                          const SizedBox(height: 16),
+
+                          // Password Field
+                          _buildTextField(
+                            controller: _passwordController,
+                            label: l10n.t('password'),
+                            icon: Icons.lock_rounded,
+                            isDark: isDark,
+                            obscureText: _obscurePassword,
+                            suffixIcon: IconButton(
+                              icon: Icon(
+                                _obscurePassword
+                                    ? Icons.visibility_off
+                                    : Icons.visibility,
+                                color: subtitleColor,
+                              ),
+                              onPressed: () => setState(
+                                  () => _obscurePassword = !_obscurePassword),
+                            ),
+                            validator: (value) =>
+                                value != null && value.length >= 6
+                                    ? null
+                                    : l10n.t('minPasswordLength'),
+                          ),
+                        ],
+                        if (_errorMessage != null) ...[
+                          const SizedBox(height: 16),
+                          Text(
+                            _errorMessage!,
+                            key: const Key('signup-error'),
+                            style: GoogleFonts.inter(color: Colors.red),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
                         const SizedBox(height: 32),
 
                         // Sign Up Button
@@ -284,18 +356,44 @@ class _SignupPageState extends ConsumerState<SignupPage> {
 
   Future<void> _handleSignup(String selectedLocale) async {
     if (_formKey.currentState?.validate() ?? false) {
-      setState(() => _isLoading = true);
+      final l10n = context.l10n;
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
 
       try {
-        await ref.read(appStateProvider.notifier).register(
-              email: _emailController.text.trim(),
-              password: _passwordController.text,
-              hotelName: _hotelNameController.text.trim(),
-              languageCode: selectedLocale,
-            );
+        final notifier = ref.read(appStateProvider.notifier);
+        if (_isAppleSignIn) {
+          await notifier.registerSocialAccount(
+            email: _appleEmail,
+            hotelName: _hotelNameController.text.trim(),
+            languageCode: selectedLocale,
+          );
+        } else {
+          await notifier.register(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+            hotelName: _hotelNameController.text.trim(),
+            languageCode: selectedLocale,
+          );
+        }
+
+        if (!ref.read(appStateProvider).isAuthenticated) {
+          throw StateError('Signup completed without a session');
+        }
 
         if (mounted) {
           context.go('/dashboard');
+        }
+      } catch (e) {
+        debugPrint('Signup failed: $e');
+        if (mounted) {
+          final message = l10n.t('secSignupFailed');
+          setState(() => _errorMessage = message);
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(content: Text(message)),
+          );
         }
       } finally {
         if (mounted) {

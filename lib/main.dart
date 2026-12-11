@@ -1,32 +1,46 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:google_mobile_ads/google_mobile_ads.dart';
-
 import 'app.dart';
-import 'core/services/interstitial_ad_service.dart';
 import 'services/cloud_sync_service.dart';
 import 'services/revenuecat_service.dart';
+import 'core/services/posthog_service.dart';
+import 'package:posthog_flutter/posthog_flutter.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize Supabase for cloud sync
-  await CloudSyncService.initialize();
-
-  // Initialize AdMob
-  await MobileAds.instance.initialize();
-  InterstitialAdService.instance.loadAd(); // Pre-load interstitial
-
+  // Initialize PostHog analytics and setup session replay before mounting widgets
   try {
-    await RevenueCatService.initialize();
+    await PosthogService.instance.init();
   } catch (e) {
-    debugPrint('[RevenueCat] initialize failed: $e');
+    debugPrint('[PostHog] initialization failed: $e');
   }
+
+  // Initialize Supabase asynchronously to prevent blocking the UI thread
+  unawaited(Future(() async {
+    try {
+      await CloudSyncService.initialize();
+    } catch (e) {
+      debugPrint('[Supabase] initialization failed: $e');
+    }
+  }));
+
+  // Initialize RevenueCat asynchronously
+  unawaited(Future(() async {
+    try {
+      await RevenueCatService.initialize();
+    } catch (e) {
+      debugPrint('[RevenueCat] initialize failed: $e');
+    }
+  }));
 
   runApp(
     const ProviderScope(
-      child: BoutiFlowApp(),
+      child: PostHogWidget(
+        child: BoutiFlowApp(),
+      ),
     ),
   );
 }

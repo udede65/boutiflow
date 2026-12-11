@@ -200,8 +200,9 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
                 value: _languageCode,
+                dropdownColor: Colors.white,
                 decoration: InputDecoration(labelText: l10n.t('language')),
-                items: ['en', 'tr', 'de', 'ru', 'fr', 'es'].map((code) {
+                items: supportedLanguageCodes.map((code) {
                   return DropdownMenuItem(
                     value: code,
                     child: Text(code.toUpperCase()),

@@ -1,8 +1,15 @@
+import 'dart:convert';
+import 'dart:math';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:drift/drift.dart';
 import '../core/models/entities.dart' as entities;
+import '../features/finance/finance_calculations.dart';
+import '../features/reports/report_metrics.dart';
 import '../data/database.dart';
 import 'notification_service.dart';
+import 'booking_deletion_store.dart';
+import 'ical_import_service.dart' show isCalendarBlock;
 
 class BoutiFlowService {
   final AppDatabase db;
@@ -14,7 +21,8 @@ class BoutiFlowService {
     final now = DateTime.now();
     final todayStart = DateTime(now.year, now.month, now.day);
     final todayEnd = todayStart.add(const Duration(days: 1));
-    final notCancelled = db.bookings.status.equals('cancelled').not();
+    final confirmed = db.bookings.status.equals('cancelled').not() &
+        db.bookings.holdUntil.isNull();
 
     // Fetch today's check-ins (filtered by hotelId)
     final checkInsQuery = db.select(db.bookings).join([
@@ -25,7 +33,7 @@ class BoutiFlowService {
         db.bookings.hotelId.equals(hotelId) &
             db.bookings.checkIn.isBiggerOrEqualValue(todayStart) &
             db.bookings.checkIn.isSmallerThanValue(todayEnd) &
-            notCancelled,
+            confirmed,
       );
 
     final checkInsRows = await checkInsQuery.get();
@@ -40,7 +48,7 @@ class BoutiFlowService {
         db.bookings.hotelId.equals(hotelId) &
             db.bookings.checkOut.isBiggerOrEqualValue(todayStart) &
             db.bookings.checkOut.isSmallerThanValue(todayEnd) &
-            notCancelled,
+            confirmed,
       );
 
     final checkOutsRows = await checkOutsQuery.get();
@@ -57,11 +65,15 @@ class BoutiFlowService {
               t.checkIn.isSmallerOrEqualValue(now) &
               t.checkOut.isBiggerThanValue(now) &
               t.status.equals('cancelled').not() &
-              t.status.equals('checkedOut').not()))
+              t.status.equals('checkedOut').not() &
+              (t.holdUntil.isNull() | t.holdUntil.isBiggerThanValue(now))))
         .get();
 
-    final occupancy =
-        totalRooms > 0 ? (activeBookings.length / totalRooms) * 100 : 0.0;
+    // Distinct rooms, so overlapping rows can never push occupancy past 100%.
+    final occupiedRooms = activeBookings.map((b) => b.roomId).toSet().length;
+    final occupancy = totalRooms > 0
+        ? (occupiedRooms / totalRooms * 100).clamp(0.0, 100.0).toDouble()
+        : 0.0;
 
     // Fetch upcoming bookings (filtered by hotelId)
     final upcomingQuery = db.select(db.bookings).join([
@@ -71,7 +83,7 @@ class BoutiFlowService {
       ..where(
         db.bookings.hotelId.equals(hotelId) &
             db.bookings.checkIn.isBiggerThanValue(now) &
-            notCancelled,
+            confirmed,
       )
       ..orderBy([OrderingTerm(expression: db.bookings.checkIn)]);
 
@@ -91,7 +103,8 @@ class BoutiFlowService {
       innerJoin(db.rooms, db.rooms.id.equalsExp(db.bookings.roomId)),
       innerJoin(db.guests, db.guests.id.equalsExp(db.bookings.guestId)),
     ])
-      ..where(db.bookings.hotelId.equals(hotelId));
+      ..where(db.bookings.hotelId.equals(hotelId) &
+          db.bookings.status.equals('cancelled').not());
 
     final rows = await query.get();
     return rows.map((row) => _mapBooking(row)).toList();
@@ -99,7 +112,8 @@ class BoutiFlowService {
 
   Future<List<entities.Guest>> fetchGuests(String hotelId) async {
     final guests = await (db.select(db.guests)
-          ..where((t) => t.hotelId.equals(hotelId)))
+          ..where((t) => t.hotelId.equals(hotelId))
+          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
         .get();
     return guests
         .map((g) => entities.Guest(
@@ -108,11 +122,13 @@ class BoutiFlowService {
               languageCode: g.language ?? 'en',
               email: g.email,
               phone: g.phone,
-              visitCount: g.visitCount,
-              totalSpent: g.totalSpent,
               isBanned: g.isBanned,
               notes: g.notes,
-              updatedAt: g.updatedAt,
+              visitCount: g.visitCount,
+              totalSpent: g.totalSpent,
+              identityNo: g.identityNo,
+              birthDate: g.birthDate,
+              gender: g.gender,
             ))
         .toList();
   }
@@ -139,6 +155,8 @@ class BoutiFlowService {
             orElse: () => entities.RoomStatus.clean),
         sortOrder: room.sortOrder,
         updatedAt: room.updatedAt,
+        isCaravan: room.isCaravan,
+        licensePlate: room.licensePlate,
         type: type != null
             ? entities.RoomType(
                 id: type.id,
@@ -167,6 +185,8 @@ class BoutiFlowService {
             (e) => e.name == room.status,
             orElse: () => entities.RoomStatus.clean),
         sortOrder: room.sortOrder,
+        isCaravan: room.isCaravan,
+        licensePlate: room.licensePlate,
       ),
       guest: entities.Guest(
         id: guest.id,
@@ -175,6 +195,12 @@ class BoutiFlowService {
         email: guest.email,
         phone: guest.phone,
         isBanned: guest.isBanned,
+        notes: guest.notes,
+        visitCount: guest.visitCount,
+        totalSpent: guest.totalSpent,
+        identityNo: guest.identityNo,
+        birthDate: guest.birthDate,
+        gender: guest.gender,
       ),
       checkIn: booking.checkIn,
       checkOut: booking.checkOut,
@@ -184,6 +210,15 @@ class BoutiFlowService {
       source: booking.source,
       isHourly: booking.isHourly,
       updatedAt: booking.updatedAt,
+      odometerStart: booking.odometerStart,
+      odometerEnd: booking.odometerEnd,
+      fuelLevel: booking.fuelLevel,
+      fuelLevelReturn: booking.fuelLevelReturn,
+      depositAmount: booking.depositAmount,
+      deliveryLocation: booking.deliveryLocation,
+      returnLocation: booking.returnLocation,
+      holdUntil: booking.holdUntil,
+      paymentDueAt: booking.paymentDueAt,
     );
   }
 
@@ -273,114 +308,278 @@ class BoutiFlowService {
     }).toList();
   }
 
-  Future<entities.ReportSummary> fetchReports(String hotelId) async {
-    final now = DateTime.now();
-    final startOfMonth = DateTime(now.year, now.month, 1);
+  Future<entities.ReportSummary> fetchReports(
+    String hotelId, {
+    FinanceDateRange? range,
+    DateTime? now,
+  }) async {
+    final clock = now ?? DateTime.now();
+    // Without an explicit range every metric uses the current month.
+    final start = range?.start ?? DateTime(clock.year, clock.month, 1);
+    final endExclusive =
+        range?.endExclusive ?? DateTime(clock.year, clock.month + 1, 1);
+    bool inPeriod(DateTime value) =>
+        !value.isBefore(start) && value.isBefore(endExclusive);
 
-    // 1. Total Revenue (Monthly) - filtered by hotelId
-    final monthlyBookings = await (db.select(db.bookings)
-          ..where((t) =>
-              t.hotelId.equals(hotelId) &
-              t.checkIn.isBiggerOrEqualValue(startOfMonth)))
-        .get();
-
-    double totalRevenue = 0;
-    for (var b in monthlyBookings) {
-      totalRevenue += b.priceTotal ?? 0;
-    }
-
-    // 2. Total Bookings - filtered by hotelId
-    final allBookingsCount = (await (db.select(db.bookings)
-              ..where((t) => t.hotelId.equals(hotelId)))
-            .get())
-        .length;
-
-    // 3. Top Guests - filtered by hotelId
-    final guests = await (db.select(db.guests)
-          ..where((t) => t.hotelId.equals(hotelId))
-          ..orderBy([
-            (t) =>
-                OrderingTerm(expression: t.totalSpent, mode: OrderingMode.desc)
-          ])
-          ..limit(5))
-        .get();
-
-    final topGuests = guests
-        .map((g) => entities.Guest(
-              id: g.id,
-              name: g.name,
-              languageCode: g.language ?? 'en',
-              email: g.email,
-              phone: g.phone,
-              visitCount: g.visitCount,
-              totalSpent: g.totalSpent,
-              isBanned: g.isBanned,
-              updatedAt: g.updatedAt,
-            ))
-        .toList();
-
-    // 4. Occupancy Series (Last 7 days) - filtered by hotelId
-    List<double> occupancySeries = [];
-    final totalRooms = (await (db.select(db.rooms)
-              ..where((t) => t.hotelId.equals(hotelId)))
-            .get())
-        .length;
-
-    if (totalRooms > 0) {
-      for (int i = 6; i >= 0; i--) {
-        final date = now.subtract(Duration(days: i));
-        final activeBookings = await (db.select(db.bookings)
-              ..where((t) =>
-                  t.hotelId.equals(hotelId) &
-                  t.checkIn.isSmallerOrEqualValue(date) &
-                  t.checkOut.isBiggerOrEqualValue(date)))
-            .get();
-
-        occupancySeries.add((activeBookings.length / totalRooms) * 100);
-      }
-    } else {
-      occupancySeries = List.filled(7, 0.0);
-    }
-
-    // 5. Booking Sources Distribution - filtered by hotelId
-    final Map<String, int> bookingSources = {};
-    final allBookings = await (db.select(db.bookings)
+    // 1. Fetch Rooms & Housekeeping Status
+    final rooms = await (db.select(db.rooms)
           ..where((t) => t.hotelId.equals(hotelId)))
         .get();
-    for (var b in allBookings) {
-      bookingSources[b.source] = (bookingSources[b.source] ?? 0) + 1;
+    final totalRooms = rooms.length;
+    final roomIds = rooms.map((r) => r.id).toSet();
+
+    final Map<String, int> housekeepingStatusCounts = {
+      'clean': 0,
+      'dirty': 0,
+      'maintenance': 0,
+    };
+    for (final room in rooms) {
+      final status = room.status;
+      housekeepingStatusCounts[status] = (housekeepingStatusCounts[status] ?? 0) + 1;
     }
 
-    // 6. Revenue by Room Type - filtered by hotelId
-    final Map<String, double> revenueByRoomType = {};
-
-    final revenueQuery = db.select(db.bookings).join([
+    // 2. All non-cancelled bookings of the hotel with room type and guest.
+    final bookingRows = await (db.select(db.bookings).join([
       innerJoin(db.rooms, db.rooms.id.equalsExp(db.bookings.roomId)),
-      leftOuterJoin(
-          db.roomTypes, db.roomTypes.id.equalsExp(db.rooms.roomTypeId)),
+      leftOuterJoin(db.roomTypes, db.roomTypes.id.equalsExp(db.rooms.roomTypeId)),
+      leftOuterJoin(db.guests, db.guests.id.equalsExp(db.bookings.guestId)),
     ])
-      ..where(db.bookings.hotelId.equals(hotelId));
+          ..where(db.bookings.hotelId.equals(hotelId) &
+              db.bookings.status.equals('cancelled').not()))
+        .get();
 
-    final revenueRows = await revenueQuery.get();
-
-    for (var row in revenueRows) {
+    final entries = <({
+      Booking booking,
+      Room room,
+      RoomType? roomType,
+      bool isBlock,
+      ReportStay stay,
+    })>[];
+    for (final row in bookingRows) {
       final booking = row.readTable(db.bookings);
-      final roomType = row.readTableOrNull(db.roomTypes);
+      // Expired provisional holds no longer hold the room.
+      if (isExpiredHold(booking.holdUntil, clock)) continue;
+      entries.add((
+        booking: booking,
+        room: row.readTable(db.rooms),
+        roomType: row.readTableOrNull(db.roomTypes),
+        isBlock: isCalendarBlock(
+          source: booking.source,
+          priceTotal: booking.priceTotal,
+          guestName: row.readTableOrNull(db.guests)?.name,
+        ),
+        stay: ReportStay(
+          roomId: booking.roomId,
+          checkIn: booking.checkIn,
+          checkOut: booking.checkOut,
+          isHourly: booking.isHourly,
+          priceTotal: booking.priceTotal,
+        ),
+      ));
+    }
 
-      final typeName = roomType?.name ?? 'Unknown';
-      final price = booking.priceTotal ?? 0.0;
+    // Real reservations (iCal "Not available" blocks only affect occupancy).
+    final reservations = entries.where((e) => !e.isBlock).toList();
+    // Reservations arriving in the period drive counts, sources and ALOS.
+    final periodBookings =
+        reservations.where((e) => inPeriod(e.booking.checkIn)).toList();
+    // Priced reservations with nights inside the period drive revenue.
+    final revenueStays = reservations
+        .where((e) => e.stay.isPriced && e.stay.unitsInRange(start, endExclusive) > 0)
+        .toList();
 
-      revenueByRoomType[typeName] = (revenueByRoomType[typeName] ?? 0) + price;
+    // 3. Total Bookings count in period (same basis as the reports screen).
+    final allBookingsCount = periodBookings.length;
+
+    // 4. Payments for the period (cash basis, used for guest spend)
+    final paymentsQuery = db.select(db.payments).join([
+      innerJoin(db.bookings, db.bookings.id.equalsExp(db.payments.bookingId)),
+    ])..where(db.bookings.hotelId.equals(hotelId) &
+        db.bookings.status.equals('cancelled').not() &
+        db.payments.date.isBiggerOrEqualValue(start) &
+        db.payments.date.isSmallerThanValue(endExclusive));
+    final paymentsRows = await paymentsQuery.get();
+
+    // 5. Guests & CRM Loyalty in period
+    final allGuests = await (db.select(db.guests)
+          ..where((t) => t.hotelId.equals(hotelId)))
+        .get();
+
+    final guestStats = <String, ({int count, double spent})>{};
+    for (final e in periodBookings) {
+      final current = guestStats[e.booking.guestId] ?? (count: 0, spent: 0.0);
+      guestStats[e.booking.guestId] = (
+        count: current.count + 1,
+        spent: current.spent,
+      );
+    }
+    final blockBookingIds = {
+      for (final e in entries.where((e) => e.isBlock)) e.booking.id,
+    };
+    for (final row in paymentsRows) {
+      final payment = row.readTable(db.payments);
+      final booking = row.readTable(db.bookings);
+      if (blockBookingIds.contains(booking.id)) continue;
+      final current = guestStats[booking.guestId] ?? (count: 0, spent: 0.0);
+      final amount = payment.type.toLowerCase() == 'refund' ? -payment.amount : payment.amount;
+      guestStats[booking.guestId] = (
+        count: current.count,
+        spent: current.spent + amount,
+      );
+    }
+
+    final topGuests = allGuests
+        .where((g) => guestStats.containsKey(g.id))
+        .map((g) {
+          final stats = guestStats[g.id]!;
+          return entities.Guest(
+            id: g.id,
+            name: g.name,
+            languageCode: g.language ?? 'en',
+            email: g.email,
+            phone: g.phone,
+            visitCount: stats.count,
+            totalSpent: stats.spent,
+            isBanned: g.isBanned,
+            updatedAt: g.updatedAt,
+          );
+        })
+        .toList();
+
+    topGuests.sort((a, b) => b.totalSpent.compareTo(a.totalSpent));
+    final limitedTopGuests = topGuests.take(5).toList();
+
+    // Repeat guests: among guests staying in the period, the share who also
+    // have an earlier stay (any reservation arriving before their latest one
+    // in the period).
+    final periodGuestIds = periodBookings.map((e) => e.booking.guestId).toSet();
+    final staysBeforePeriodEnd = <String, int>{};
+    for (final e in reservations) {
+      if (e.booking.checkIn.isBefore(endExclusive)) {
+        staysBeforePeriodEnd[e.booking.guestId] =
+            (staysBeforePeriodEnd[e.booking.guestId] ?? 0) + 1;
+      }
+    }
+    final repeatGuestsCount = periodGuestIds
+        .where((id) => (staysBeforePeriodEnd[id] ?? 0) > 1)
+        .length;
+    final repeatGuestRatio = periodGuestIds.isNotEmpty
+        ? (repeatGuestsCount / periodGuestIds.length) * 100.0
+        : 0.0;
+
+    // 6. Occupancy Series (last 7 days of the range): distinct rooms per
+    // calendar night, blocks included because they make the room unavailable.
+    final referenceDate = reportDateOnly(range != null
+        ? range.endExclusive.subtract(const Duration(hours: 12))
+        : clock);
+    final seriesDays = [
+      for (int i = 6; i >= 0; i--)
+        DateTime(referenceDate.year, referenceDate.month, referenceDate.day - i),
+    ];
+    final occupancySeries = dailyOccupancy(
+      entries.map((e) => e.stay),
+      totalRooms: totalRooms,
+      days: seriesDays,
+      roomIds: roomIds,
+    );
+
+    // 7. Booking Sources & Channel / Room Type Revenue. Counts use arrivals in
+    // the period; revenue is the pro-rata share of nights inside the period.
+    final Map<String, int> bookingSources = {};
+    for (final e in periodBookings) {
+      bookingSources[e.booking.source] = (bookingSources[e.booking.source] ?? 0) + 1;
+    }
+
+    final Map<String, double> channelRevenue = {};
+    final Map<String, double> revenueByRoomType = {};
+    double totalRevenue = 0;
+    int soldRoomNights = 0;
+    for (final e in revenueStays) {
+      final revenue = e.stay.revenueInRange(start, endExclusive);
+      totalRevenue += revenue;
+      soldRoomNights += e.stay.unitsInRange(start, endExclusive);
+      final source = e.booking.source;
+      channelRevenue[source] = (channelRevenue[source] ?? 0.0) + revenue;
+      final typeName = e.roomType?.name ?? unassignedRoomTypeReportKey;
+      revenueByRoomType[typeName] = (revenueByRoomType[typeName] ?? 0.0) + revenue;
+    }
+
+    // 8. Room Service Orders & Revenue Metrics
+    final roomServiceOrdersQuery = db.select(db.roomServiceOrders)
+      ..where((t) => t.hotelId.equals(hotelId) & t.status.equals('delivered'));
+    if (range != null) {
+      roomServiceOrdersQuery.where((t) => t.createdAt.isBiggerOrEqualValue(start) & t.createdAt.isSmallerThanValue(endExclusive));
+    }
+    final roomServiceOrders = await roomServiceOrdersQuery.get();
+
+    double roomServiceTotal = 0.0;
+    final Map<String, int> topSellingItems = {};
+    for (final order in roomServiceOrders) {
+      roomServiceTotal += (order.price * order.quantity);
+      topSellingItems[order.itemName] = (topSellingItems[order.itemName] ?? 0) + order.quantity;
+    }
+
+    // 9. ALOS (arrivals in period, calendar nights), ADR (priced room-nights
+    // inside the period only) and RevPAR (room revenue / available room-nights).
+    final totalStayNights =
+        periodBookings.fold<int>(0, (sum, e) => sum + e.stay.units);
+    final averageLengthOfStay = periodBookings.isNotEmpty
+        ? totalStayNights / periodBookings.length
+        : 0.0;
+
+    final adr = soldRoomNights > 0 ? totalRevenue / soldRoomNights : 0.0;
+
+    final days = calendarDaysBetween(start, endExclusive);
+    final revPar = (totalRooms > 0 && days > 0) ? totalRevenue / (totalRooms * days) : 0.0;
+
+    // 10. WhatsApp Messages Log Metrics
+    final messagesQuery = db.select(db.messagesLog)
+      ..where((t) => t.hotelId.equals(hotelId));
+    if (range != null) {
+      messagesQuery.where((t) => t.createdAt.isBiggerOrEqualValue(start) & t.createdAt.isSmallerThanValue(endExclusive));
+    }
+    final messages = await messagesQuery.get();
+    final messagesSentCount = messages.length;
+
+    // 11. Caravan Odometer & Fuel Distribution Metrics
+    double distanceTraveledTotal = 0.0;
+    final Map<String, int> fuelLevelReturnDistribution = {};
+
+    for (final e in periodBookings.where((e) => e.room.isCaravan)) {
+      final booking = e.booking;
+      if (booking.odometerStart != null && booking.odometerEnd != null) {
+        final diff = booking.odometerEnd! - booking.odometerStart!;
+        if (diff > 0) {
+          distanceTraveledTotal += diff;
+        }
+      }
+      // Only returned caravans have a meaningful return fuel level.
+      final fuel = booking.fuelLevelReturn;
+      if (booking.status == 'checkedOut' && fuel != null && fuel.trim().isNotEmpty) {
+        final key = normalizeFuelLevel(fuel);
+        fuelLevelReturnDistribution[key] = (fuelLevelReturnDistribution[key] ?? 0) + 1;
+      }
     }
 
     return entities.ReportSummary(
       totalBookings: allBookingsCount,
       totalRevenue: totalRevenue,
       occupancySeries: occupancySeries,
-      topGuests: topGuests,
+      topGuests: limitedTopGuests,
       monthlyRevenue: {}, // Placeholder
       bookingSources: bookingSources,
       revenueByRoomType: revenueByRoomType,
+      averageLengthOfStay: averageLengthOfStay,
+      adr: adr,
+      revPar: revPar,
+      repeatGuestRatio: repeatGuestRatio,
+      channelRevenue: channelRevenue,
+      roomServiceTotal: roomServiceTotal,
+      topSellingItems: topSellingItems,
+      housekeepingStatusCounts: housekeepingStatusCounts,
+      messagesSentCount: messagesSentCount,
+      distanceTraveledTotal: distanceTraveledTotal,
+      fuelLevelReturnDistribution: fuelLevelReturnDistribution,
     );
   }
 
@@ -392,6 +591,9 @@ class BoutiFlowService {
     String? email,
     String? phone,
     String? notes,
+    String? identityNo,
+    DateTime? birthDate,
+    String? gender,
   }) async {
     await db.into(db.guests).insert(GuestsCompanion.insert(
           id: id ?? _uuid(),
@@ -400,10 +602,13 @@ class BoutiFlowService {
           language: Value(languageCode),
           email: Value(email),
           phone: Value(phone),
+          identityNo: Value(identityNo),
           visitCount: const Value(0),
           totalSpent: const Value(0),
           isBanned: const Value(false),
           notes: Value(notes),
+          birthDate: Value(birthDate),
+          gender: Value(gender),
           updatedAt: Value(DateTime.now()),
         ));
   }
@@ -415,10 +620,13 @@ class BoutiFlowService {
         language: Value(guest.languageCode),
         email: Value(guest.email),
         phone: Value(guest.phone),
+        identityNo: Value(guest.identityNo),
         visitCount: Value(guest.visitCount),
         totalSpent: Value(guest.totalSpent),
         isBanned: Value(guest.isBanned),
         notes: Value(guest.notes),
+        birthDate: Value(guest.birthDate),
+        gender: Value(guest.gender),
         updatedAt: Value(DateTime.now()),
       ),
     );
@@ -483,7 +691,9 @@ class BoutiFlowService {
       String? id,
       int capacity = 2,
       entities.RoomStatus status = entities.RoomStatus.clean,
-      String? roomTypeId}) async {
+      String? roomTypeId,
+      bool isCaravan = false,
+      String? licensePlate}) async {
     await db.into(db.rooms).insert(
           RoomsCompanion.insert(
             id: id ?? _uuid(),
@@ -491,7 +701,9 @@ class BoutiFlowService {
             name: name,
             capacity: Value(capacity),
             status: Value(status.name),
-            roomTypeId: Value(roomTypeId),
+            roomTypeId: Value(roomTypeId ?? 'rt_standard'),
+            isCaravan: Value(isCaravan),
+            licensePlate: Value(licensePlate),
           ),
         );
   }
@@ -505,6 +717,8 @@ class BoutiFlowService {
         sortOrder: Value(room.sortOrder),
         roomTypeId: Value(room.type?.id),
         updatedAt: Value(DateTime.now()),
+        isCaravan: Value(room.isCaravan),
+        licensePlate: Value(room.licensePlate),
       ),
     );
   }
@@ -606,8 +820,29 @@ class BoutiFlowService {
     String paymentStatus = 'unpaid',
     bool isHourly = false,
     String? notes,
+    double? odometerStart,
+    double? odometerEnd,
+    String? fuelLevel,
+    String? fuelLevelReturn,
+    double? depositAmount,
+    String? deliveryLocation,
+    String? returnLocation,
+    DateTime? holdUntil,
+    DateTime? paymentDueAt,
+    bool scheduleNotifications = true,
   }) async {
     final bookingId = id ?? _uuid();
+    
+    await validateBookingCandidate(
+      hotelId: hotelId,
+      roomId: roomId,
+      guestId: guestId,
+      checkIn: checkIn,
+      checkOut: checkOut,
+      bookingId: bookingId,
+      status: status,
+    );
+
     await db.into(db.bookings).insert(BookingsCompanion.insert(
           id: bookingId,
           hotelId: hotelId,
@@ -622,9 +857,23 @@ class BoutiFlowService {
           isHourly: Value(isHourly),
           notes: Value(notes),
           updatedAt: Value(DateTime.now()),
+          odometerStart: Value(odometerStart),
+          odometerEnd: Value(odometerEnd),
+          fuelLevel: Value(fuelLevel),
+          fuelLevelReturn: Value(fuelLevelReturn),
+          depositAmount: Value(depositAmount),
+          deliveryLocation: Value(deliveryLocation),
+          returnLocation: Value(returnLocation),
+          holdUntil: Value(status == 'reserved' ? holdUntil : null),
+          paymentDueAt: Value(paymentDueAt),
         ));
 
-    // Schedule Notification
+    await BookingDeletionStore(db).forget(bookingId, hotelId);
+
+    if (scheduleNotifications) await scheduleBookingNotifications(bookingId);
+  }
+
+  Future<void> scheduleBookingNotifications(String bookingId) async {
     try {
       final row = await (db.select(db.bookings).join([
         innerJoin(db.rooms, db.rooms.id.equalsExp(db.bookings.roomId)),
@@ -635,13 +884,29 @@ class BoutiFlowService {
 
       final bookingEntity = _mapBooking(row);
       await notificationServiceProvider
-          .scheduleBookingNotifications(bookingEntity);
+          .scheduleBookingNotifications(
+            bookingEntity,
+            payments: bookingEntity.paymentDueAt == null ? const [] : await fetchPayments(bookingId),
+          );
     } catch (e) {
       debugPrint('Failed to schedule notification: $e');
     }
   }
 
   Future<void> updateBooking(entities.Booking booking) async {
+    final existing = await (db.select(db.bookings)..where((t) => t.id.equals(booking.id))).getSingle();
+    final hotelId = existing.hotelId;
+
+    await validateBookingCandidate(
+      hotelId: hotelId,
+      roomId: booking.room.id,
+      guestId: booking.guest.id,
+      checkIn: booking.checkIn,
+      checkOut: booking.checkOut,
+      bookingId: booking.id,
+      status: booking.status.name,
+    );
+
     await (db.update(db.bookings)..where((t) => t.id.equals(booking.id))).write(
       BookingsCompanion(
         roomId: Value(booking.room.id),
@@ -655,6 +920,15 @@ class BoutiFlowService {
         isHourly: Value(booking.isHourly),
         notes: Value(booking.notes),
         updatedAt: Value(DateTime.now()),
+        odometerStart: Value(booking.odometerStart),
+        odometerEnd: Value(booking.odometerEnd),
+        fuelLevel: Value(booking.fuelLevel),
+        fuelLevelReturn: Value(booking.fuelLevelReturn),
+        depositAmount: Value(booking.depositAmount),
+        deliveryLocation: Value(booking.deliveryLocation),
+        returnLocation: Value(booking.returnLocation),
+        holdUntil: Value(booking.status == entities.BookingStatus.reserved ? booking.holdUntil : null),
+        paymentDueAt: Value(booking.paymentDueAt),
       ),
     );
 
@@ -662,16 +936,12 @@ class BoutiFlowService {
     await recalculateGuestStats(booking.guest.id);
 
     // Update Notification
-    try {
-      await notificationServiceProvider.scheduleBookingNotifications(booking);
-    } catch (e) {
-      debugPrint('Failed to update notification: $e');
-    }
+    await scheduleBookingNotifications(booking.id);
   }
 
   Future<void> deleteBooking(String bookingId) async {
     await notificationServiceProvider.cancelNotificationsForBooking(bookingId);
-    await (db.delete(db.bookings)..where((t) => t.id.equals(bookingId))).go();
+    await BookingDeletionStore(db).deleteLocally(bookingId);
   }
 
   // Payment Methods
@@ -719,6 +989,7 @@ class BoutiFlowService {
           ..where((t) => t.id.equals(bookingId)))
         .getSingle();
     await recalculateGuestStats(booking.guestId);
+    if (booking.paymentDueAt != null) await scheduleBookingNotifications(booking.id);
   }
 
   Future<void> updatePayment(entities.Payment payment) async {
@@ -740,6 +1011,7 @@ class BoutiFlowService {
           ..where((t) => t.id.equals(p.bookingId)))
         .getSingle();
     await recalculateGuestStats(booking.guestId);
+    if (booking.paymentDueAt != null) await scheduleBookingNotifications(booking.id);
   }
 
   Future<void> deletePayment(String paymentId) async {
@@ -753,6 +1025,7 @@ class BoutiFlowService {
     await (db.delete(db.payments)..where((t) => t.id.equals(paymentId))).go();
 
     await recalculateGuestStats(booking.guestId);
+    if (booking.paymentDueAt != null) await scheduleBookingNotifications(booking.id);
   }
 
   // Expense Methods
@@ -837,6 +1110,18 @@ class BoutiFlowService {
     await (db.delete(db.expenses)..where((t) => t.id.equals(expenseId))).go();
   }
 
+  Future<void> renameExpenseCategory(String oldCategory, String newCategory) async {
+    await (db.update(db.expenses)
+          ..where((t) => t.category.equals(oldCategory)))
+        .write(ExpensesCompanion(category: Value(newCategory)));
+  }
+
+  Future<void> deleteExpenseCategory(String categoryCode) async {
+    await (db.update(db.expenses)
+          ..where((t) => t.category.equals(categoryCode)))
+        .write(const ExpensesCompanion(category: Value('other')));
+  }
+
   Future<String> _resolveHotelId(String? hotelId) async {
     if (hotelId != null && hotelId.isNotEmpty) return hotelId;
 
@@ -849,15 +1134,60 @@ class BoutiFlowService {
     return hotel?.id ?? '';
   }
 
+  /// Salted SHA-256 password hash stored as `sha256$<salt>$<hex>`.
+  static String hashPassword(String password, {String? salt}) {
+    final resolvedSalt = salt ?? _passwordSalt();
+    final digest = sha256.convert(utf8.encode('$resolvedSalt:$password'));
+    return '$_passwordHashPrefix$resolvedSalt\$$digest';
+  }
+
+  /// Verifies [password] against a value produced by [hashPassword].
+  static bool verifyPasswordHash(String password, String stored) {
+    if (!stored.startsWith(_passwordHashPrefix)) return false;
+    final parts = stored.split(r'$');
+    if (parts.length != 3 || parts[1].isEmpty) return false;
+    final expected = hashPassword(password, salt: parts[1]);
+    if (expected.length != stored.length) return false;
+    var diff = 0;
+    for (var i = 0; i < expected.length; i++) {
+      diff |= expected.codeUnitAt(i) ^ stored.codeUnitAt(i);
+    }
+    return diff == 0;
+  }
+
+  static const _passwordHashPrefix = r'sha256$';
+  // Placeholder values that never represent a real local password.
+  static const _nonPasswordMarkers = {'', 'social_login'};
+
+  static String _passwordSalt() {
+    final rng = Random.secure();
+    return base64Url
+        .encode(List<int>.generate(16, (_) => rng.nextInt(256)))
+        .replaceAll('=', '');
+  }
+
   // Auth Methods
   Future<entities.UserProfile?> loginUser(String email, String password) async {
-    // Simple hash check (in real app use proper hashing)
-    final user = await (db.select(db.users)
-          ..where(
-              (u) => u.email.equals(email) & u.passwordHash.equals(password)))
-        .getSingleOrNull();
+    final candidates = await (db.select(db.users)
+          ..where((u) => u.email.equals(email)))
+        .get();
 
-    if (user == null) return null;
+    User? matched;
+    for (final candidate in candidates) {
+      final stored = candidate.passwordHash;
+      if (stored.startsWith(_passwordHashPrefix)) {
+        if (verifyPasswordHash(password, stored)) matched = candidate;
+      } else if (!_nonPasswordMarkers.contains(stored) && stored == password) {
+        // Legacy plain-text row: accept once and upgrade it to a salted hash.
+        await (db.update(db.users)..where((u) => u.id.equals(candidate.id)))
+            .write(UsersCompanion(passwordHash: Value(hashPassword(password))));
+        matched = candidate;
+      }
+      if (matched != null) break;
+    }
+
+    if (matched == null) return null;
+    final user = matched;
 
     final hotel = await (db.select(db.hotels)
           ..where((h) => h.id.equals(user.hotelId ?? '')))
@@ -960,6 +1290,7 @@ class BoutiFlowService {
     required String password,
     required String hotelName,
     required String languageCode,
+    String? currency,
   }) async {
     final hotelId = _uuid();
 
@@ -968,13 +1299,14 @@ class BoutiFlowService {
           id: hotelId,
           name: hotelName,
           defaultLanguage: Value(languageCode),
+          currency: currency != null ? Value(currency) : const Value.absent(),
         ));
 
     // Create User
     await db.into(db.users).insert(UsersCompanion.insert(
           id: _uuid(),
           email: email,
-          passwordHash: password, // In real app, hash this!
+          passwordHash: hashPassword(password),
           hotelId: Value(hotelId),
           role: const Value('owner'),
           plan: const Value('free'),
@@ -1086,15 +1418,62 @@ class BoutiFlowService {
   }
 
   Future<List<entities.RoomServiceOrder>> fetchRoomServiceOrders(String hotelId) async {
-    return [];
+    final query = db.select(db.roomServiceOrders)
+      ..where((t) => t.hotelId.equals(hotelId))
+      ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]);
+    
+    final rows = await query.get();
+    
+    return rows.map((row) {
+      return entities.RoomServiceOrder(
+        id: row.id,
+        hotelId: row.hotelId,
+        roomId: row.roomId,
+        itemName: row.itemName,
+        quantity: row.quantity,
+        price: row.price,
+        notes: row.notes,
+        status: entities.RoomServiceStatus.values.firstWhere(
+          (e) => e.name == row.status,
+          orElse: () => entities.RoomServiceStatus.pending,
+        ),
+        createdAt: row.createdAt,
+      );
+    }).toList();
   }
 
   Future<void> updateRoomServiceStatus(String orderId, String newStatus) async {
-    // Stub
+    await (db.update(db.roomServiceOrders)..where((t) => t.id.equals(orderId))).write(
+      RoomServiceOrdersCompanion(
+        status: Value(newStatus),
+      ),
+    );
+    await _syncRoomServiceFinance(orderId);
+  }
+
+  Future<void> updateRoomServiceOrder({
+    required String orderId,
+    required String roomId,
+    required String itemName,
+    required int quantity,
+    required double price,
+    String? notes,
+  }) async {
+    await (db.update(db.roomServiceOrders)..where((t) => t.id.equals(orderId))).write(
+      RoomServiceOrdersCompanion(
+        roomId: Value(roomId),
+        itemName: Value(itemName),
+        quantity: Value(quantity),
+        price: Value(price),
+        notes: Value(notes),
+      ),
+    );
+    await _syncRoomServiceFinance(orderId);
   }
 
   Future<void> deleteRoomServiceOrder(String orderId) async {
-    // Stub
+    await (db.delete(db.roomServiceOrders)..where((t) => t.id.equals(orderId))).go();
+    await _syncRoomServiceFinance(orderId);
   }
 
   Future<void> createRoomServiceOrder({
@@ -1105,10 +1484,174 @@ class BoutiFlowService {
     required double price,
     String? notes,
   }) async {
-    // Stub
+    final id = _uuid();
+    await db.into(db.roomServiceOrders).insert(
+      RoomServiceOrdersCompanion.insert(
+        id: id,
+        hotelId: hotelId,
+        roomId: roomId,
+        itemName: itemName,
+        quantity: Value(quantity),
+        price: price,
+        notes: Value(notes),
+        status: const Value('pending'),
+        createdAt: Value(DateTime.now()),
+      ),
+    );
   }
 
   String _uuid() {
-    return DateTime.now().millisecondsSinceEpoch.toString();
+    final rng = Random.secure();
+    final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0F) | 0x40;
+    bytes[8] = (bytes[8] & 0x3F) | 0x80;
+    String hex(int n) => n.toRadixString(16).padLeft(2, '0');
+    return '${hex(bytes[0])}${hex(bytes[1])}${hex(bytes[2])}${hex(bytes[3])}-'
+        '${hex(bytes[4])}${hex(bytes[5])}-'
+        '${hex(bytes[6])}${hex(bytes[7])}-'
+        '${hex(bytes[8])}${hex(bytes[9])}-'
+        '${hex(bytes[10])}${hex(bytes[11])}${hex(bytes[12])}${hex(bytes[13])}${hex(bytes[14])}${hex(bytes[15])}';
+  }
+
+  Future<void> _syncRoomServiceFinance(String orderId) async {
+    final orderRaw = await (db.select(db.roomServiceOrders)
+          ..where((t) => t.id.equals(orderId)))
+        .getSingleOrNull();
+
+    if (orderRaw == null) {
+      await (db.delete(db.expenses)..where((t) => t.id.equals('rs_$orderId'))).go();
+      return;
+    }
+
+    if (orderRaw.status == 'delivered') {
+      final room = await (db.select(db.rooms)
+            ..where((t) => t.id.equals(orderRaw.roomId)))
+          .getSingleOrNull();
+      final roomName = room?.name ?? '?';
+
+      await db.into(db.expenses).insert(
+            ExpensesCompanion.insert(
+              id: 'rs_$orderId',
+              hotelId: orderRaw.hotelId,
+              description: 'Room Service: ${orderRaw.itemName} ($roomName)',
+              amount: orderRaw.price * orderRaw.quantity,
+              date: orderRaw.createdAt,
+              category: const Value('income:service'),
+            ),
+            mode: InsertMode.insertOrReplace,
+          );
+    } else {
+      await (db.delete(db.expenses)..where((t) => t.id.equals('rs_$orderId'))).go();
+    }
+  }
+
+  Future<entities.Guest> fetchGuest(String guestId) async {
+    final guest = await (db.select(db.guests)..where((t) => t.id.equals(guestId))).getSingle();
+    return entities.Guest(
+      id: guest.id,
+      name: guest.name,
+      languageCode: guest.language ?? 'en',
+      email: guest.email,
+      phone: guest.phone,
+      isBanned: guest.isBanned,
+      notes: guest.notes,
+      visitCount: guest.visitCount,
+      totalSpent: guest.totalSpent,
+      identityNo: guest.identityNo,
+    );
+  }
+
+  Future<void> validateBookingCandidate({
+    required String hotelId,
+    required String roomId,
+    required String guestId,
+    required DateTime checkIn,
+    required DateTime checkOut,
+    String? bookingId,
+    String? status,
+  }) async {
+    if (checkOut.isBefore(checkIn) || checkOut.isAtSameMomentAs(checkIn)) {
+      throw BookingValidationException(
+        BookingValidationErrorType.invalidDateRange,
+        'Check-out must be after check-in',
+      );
+    }
+
+    final bookings = await fetchBookings(hotelId);
+    entities.Guest? candidateGuest;
+    try {
+      candidateGuest = await fetchGuest(guestId);
+    } catch (_) {}
+
+    for (final b in bookings) {
+      if (b.id == bookingId) continue;
+      if (b.status == entities.BookingStatus.cancelled || status == 'cancelled') continue;
+
+      final overlaps = checkIn.isBefore(b.checkOut) && b.checkIn.isBefore(checkOut);
+      if (!overlaps) continue;
+
+      if (b.room.id == roomId) {
+        throw BookingValidationException(
+          BookingValidationErrorType.roomConflict,
+          'Room Conflict',
+          b,
+        );
+      }
+
+      if (candidateGuest != null) {
+        final existingGuest = b.guest;
+        final sameId = existingGuest.id == candidateGuest.id;
+        final samePhone = candidateGuest.phone != null &&
+            candidateGuest.phone!.isNotEmpty &&
+            candidateGuest.phone == existingGuest.phone;
+        final sameIdentity = candidateGuest.identityNo != null &&
+            candidateGuest.identityNo!.isNotEmpty &&
+            candidateGuest.identityNo == existingGuest.identityNo;
+
+        if (sameId || samePhone || sameIdentity) {
+          throw BookingValidationException(
+            BookingValidationErrorType.guestConflict,
+            'Guest Conflict',
+            b,
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> wipeAllData(String hotelId) async {
+    await db.transaction(() async {
+      await db.delete(db.payments).go();
+      await db.delete(db.guestDocuments).go();
+      await db.delete(db.messagesLog).go();
+      await db.delete(db.bookings).go();
+      await db.delete(db.roomServiceOrders).go();
+      await db.delete(db.rooms).go();
+      await db.delete(db.guests).go();
+      await db.delete(db.roomTypes).go();
+      await db.delete(db.expenses).go();
+      await db.delete(db.messageTemplates).go();
+
+      await db.seedDefaultData(hotelId);
+    });
   }
 }
+
+enum BookingValidationErrorType {
+  roomConflict,
+  guestConflict,
+  invalidDateRange,
+}
+
+class BookingValidationException implements Exception {
+  final BookingValidationErrorType type;
+  final entities.Booking? conflictingBooking;
+  final String message;
+
+  BookingValidationException(this.type, [this.message = '', this.conflictingBooking]);
+
+  @override
+  String toString() => message;
+}
+
+const String unassignedRoomTypeReportKey = 'Unassigned';

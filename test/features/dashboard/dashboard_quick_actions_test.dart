@@ -15,5 +15,6 @@ void main() {
     final quickActions = source.substring(quickActionsStart, quickActionsEnd);
 
     expect(quickActions, isNot(contains("route: '/calendar'")));
+    expect(quickActions, isNot(contains("route: '/settings'")));
   });
 }

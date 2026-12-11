@@ -25,6 +25,16 @@ void main() {
       'finance totals include reservations, service income, manual income, and expenses',
       () {
     final totals = calculateFinanceTotals(
+      payments: [
+        Payment(
+          id: 'payment_1',
+          bookingId: 'booking_1',
+          amount: 1000,
+          date: DateTime(2026, 5, 10),
+          method: 'cash',
+          type: 'payment',
+        ),
+      ],
       bookings: [
         Booking(
           id: 'booking_1',
@@ -250,7 +260,24 @@ void main() {
           priceTotal: 3000,
         ),
       ],
-      payments: const [],
+      payments: [
+        Payment(
+          id: 'payment_in_range',
+          bookingId: 'booking_in_range',
+          amount: 2000,
+          date: DateTime(2026, 5, 19),
+          method: 'cash',
+          type: 'payment',
+        ),
+        Payment(
+          id: 'payment_out_of_range',
+          bookingId: 'booking_out_of_range',
+          amount: 3000,
+          date: DateTime(2026, 5, 30),
+          method: 'cash',
+          type: 'payment',
+        ),
+      ],
       manualIncome: [
         Expense(
           id: 'income_in_range',

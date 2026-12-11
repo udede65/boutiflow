@@ -6,6 +6,11 @@ import '../../state/app_state.dart';
 import '../../services/providers.dart';
 import '../../core/services/plan_limits.dart';
 import '../../core/theme/neo_brutalist_theme.dart';
+import '../../core/services/ocr_scanner_service.dart';
+import '../../core/models/entities.dart';
+import '../paywall/paywall_provider.dart';
+import '../../core/theme/picker_theme.dart';
+import 'onboarding_preview.dart';
 
 class OnboardingWizard extends ConsumerStatefulWidget {
   const OnboardingWizard({super.key});
@@ -17,33 +22,88 @@ class OnboardingWizard extends ConsumerStatefulWidget {
 class _OnboardingWizardState extends ConsumerState<OnboardingWizard> {
   final PageController _pageController = PageController();
   int _currentPage = 0;
+  bool _isRestoring = false;
 
-  // State variables
-  String _selectedLanguage = 'en';
   final _hotelNameController = TextEditingController();
-  String _selectedCurrency = 'EUR';
+  String _selectedCurrency = defaultCurrencyForCountry(
+      WidgetsBinding.instance.platformDispatcher.locale.countryCode);
   String _checkInHour = '14:00';
   String _checkOutHour = '11:00';
   double _defaultRoomPrice = 100.0;
-  int _roomCount = 1; // Free tier: max 1 room
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  final _formKey = GlobalKey<FormState>();
+  int _roomCount = 1;
+
+  String _roomStepDescription(String lang, bool isPremium) {
+    if (isPremium) {
+      switch (lang) {
+        case 'tr': return 'Premium üyesiniz! Başlangıç için dilediğiniz kadar oda ekleyebilirsiniz.';
+        case 'de': return 'Sie sind ein Premium-Mitglied! Fügen Sie so viele Zimmer hinzu, wie Sie möchten.';
+        case 'ru': return 'У вас Premium-подписка! Добавьте столько номеров, сколько хотите.';
+        case 'fr': return 'Vous êtes membre Premium ! Ajoutez autant de chambres que vous le souhaitez.';
+        case 'es': return '¡Eres miembro Premium! Añade tantas habitaciones como quieras.';
+        case 'uk': return 'У вас підписка Premium! Додавайте скільки завгодно номерів.';
+        default: return 'You are a Premium member! Add as many rooms as you like to get started.';
+      }
+    } else {
+      switch (lang) {
+        case 'tr': return 'Ücretsiz planla en fazla 2 oda ekleyebilirsiniz.';
+        case 'de': return 'Mit dem kostenlosen Plan können Sie bis zu 2 Zimmer hinzufügen.';
+        case 'ru': return 'В бесплатном тарифе можно добавить до 2 номеров.';
+        case 'fr': return 'Avec le plan gratuit, vous pouvez ajouter jusqu\'à 2 chambres.';
+        case 'es': return 'Con el plan gratuito, puedes añadir hasta 2 habitaciones.';
+        case 'uk': return 'У безкоштовному плані можна додати до 2 номерів.';
+        default: return 'You can add up to 2 rooms on the Free plan.';
+      }
+    }
+  }
+
+  String _restoreSuccessText(String langCode) {
+    switch (langCode) {
+      case 'tr': return 'Satın alımlar başarıyla geri yüklendi!';
+      case 'de': return 'Käufe erfolgreich wiederhergestellt!';
+      case 'ru': return 'Покупки успешно восстановлены!';
+      case 'fr': return 'Achats restaurés avec succès!';
+      case 'es': return '¡Compras restauradas con éxito!';
+      case 'uk': return 'Покупки успішно відновлено!';
+      default: return 'Purchases restored successfully!';
+    }
+  }
+
+  String _restoreFailedText(String langCode, String error) {
+    switch (langCode) {
+      case 'tr': return 'Geri yükleme başarısız oldu: $error';
+      case 'de': return 'Wiederherstellung fehlgeschlagen: $error';
+      case 'ru': return 'Ошибка восстановления: $error';
+      case 'fr': return 'Échec de la restauration: $error';
+      case 'es': return 'Error al restaurar: $error';
+      case 'uk': return 'Не вдалося відновити: $error';
+      default: return 'Restore failed: $error';
+    }
+  }
+
+  final List<Map<String, String>> _initialGuests = [];
+  final _guestNameController = TextEditingController();
+  final _guestPhoneController = TextEditingController();
+  String? _guestIdentityNo;
+  String? _guestEmail;
+  DateTime? _guestBirthDate;
+  String? _guestGender;
 
   @override
   void initState() {
     super.initState();
-    // Initialize with current system locale if supported
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final systemLoc = View.of(context).platformDispatcher.locale.languageCode;
-      if (['en', 'tr', 'de', 'ru', 'fr', 'es'].contains(systemLoc)) {
-        setState(() => _selectedLanguage = systemLoc);
-      }
-    });
+  }
+
+  @override
+  void dispose() {
+    _hotelNameController.dispose();
+    _guestNameController.dispose();
+    _guestPhoneController.dispose();
+    _pageController.dispose();
+    super.dispose();
   }
 
   void _nextPage() {
-    if (_currentPage < 1) {
+    if (_currentPage < 2) {
       _pageController.nextPage(
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
@@ -72,23 +132,16 @@ class _OnboardingWizardState extends ConsumerState<OnboardingWizard> {
       // Create hotel and user in local DB
       final service = ref.read(boutiFlowServiceProvider);
 
-      // Register user with hotel info (skip if already exists)
-      try {
-        await ref.read(appStateProvider.notifier).register(
-              email:
-                  'user@hotel.app', // Placeholder - Supabase auth handles real email
-              password: 'socialauth', // Placeholder
-              hotelName: _hotelNameController.text.trim(),
-              languageCode: languageCode,
-            );
-      } catch (registerErr) {
-        debugPrint('User already exists, continuing: $registerErr');
-        // Log in with existing user instead
-        await ref.read(appStateProvider.notifier).signIn(
-              email: 'user@hotel.app',
-              password: 'socialauth',
-            );
-      }
+      // Register the local account. Social/Apple sign-in has no password, so
+      // the app state generates a secure random internal one; use the real
+      // account email when the cloud session provides it.
+      final cloudEmail =
+          ref.read(supabaseAuthServiceProvider).currentUser?.email;
+      await ref.read(appStateProvider.notifier).registerSocialAccount(
+            email: cloudEmail,
+            hotelName: _hotelNameController.text.trim(),
+            languageCode: languageCode,
+          );
 
       // Update hotel profile with settings
       final user = ref.read(appStateProvider).user;
@@ -108,6 +161,22 @@ class _OnboardingWizardState extends ConsumerState<OnboardingWizard> {
             '${l10n.t('room')} $i',
             hotelId: user.hotelId,
             capacity: 2,
+          );
+        }
+
+        // Create initial guests
+        for (final g in _initialGuests) {
+          final guestId = '${DateTime.now().millisecondsSinceEpoch}_${_initialGuests.indexOf(g)}';
+          await service.createGuest(
+            hotelId: user.hotelId,
+            id: guestId,
+            name: g['name']!,
+            languageCode: languageCode,
+            phone: (g['phone'] ?? '').isNotEmpty ? g['phone'] : null,
+            identityNo: (g['identityNo'] ?? '').isNotEmpty ? g['identityNo'] : null,
+            email: (g['email'] ?? '').isNotEmpty ? g['email'] : null,
+            birthDate: (g['birthDate'] ?? '').isNotEmpty ? DateTime.tryParse(g['birthDate']!) : null,
+            gender: (g['gender'] ?? '').isNotEmpty ? g['gender'] : null,
           );
         }
 
@@ -161,159 +230,77 @@ class _OnboardingWizardState extends ConsumerState<OnboardingWizard> {
         context.go('/dashboard');
       }
     } catch (e) {
+      debugPrint('[Onboarding] Account setup failed: $e');
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.tf('errorWithMessage', {'error': e}))),
+        SnackBar(content: Text(l10n.t('uxAccountSetupFailed'))),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    // We use a specific localization for the wizard based on selection
-    // But for simplicity, we'll use the app's current context l10n for labels
-    // In a real app, we might want to force rebuild l10n based on _selectedLanguage
     final l10n = context.l10n;
 
-    return Scaffold(
-      backgroundColor: NeoBrutalistTheme.cream,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Progress indicator
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Row(
-                children: List.generate(2, (index) {
-                  return Expanded(
-                    child: Container(
-                      height: 8,
-                      margin: EdgeInsets.only(right: index < 1 ? 8 : 0),
-                      decoration: BoxDecoration(
-                        color: index <= _currentPage
-                            ? NeoBrutalistTheme.blue
-                            : NeoBrutalistTheme.grey.withOpacity(0.3),
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(
-                            color: NeoBrutalistTheme.black, width: 2),
-                      ),
-                    ),
-                  );
-                }),
-              ),
-            ),
-            Expanded(
-              child: PageView(
-                controller: _pageController,
-                physics: const NeverScrollableScrollPhysics(),
-                onPageChanged: (page) => setState(() => _currentPage = page),
+    return Stack(
+      children: [
+        GestureDetector(
+          onTap: () => FocusScope.of(context).unfocus(),
+          child: Scaffold(
+            backgroundColor: NeoBrutalistTheme.cream,
+            body: SafeArea(
+              child: Column(
                 children: [
-                  _buildHotelStep(l10n),
-                  _buildRoomStep(l10n),
-                ],
-              ),
-            ),
-            _buildBottomBar(l10n),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLanguageStep(AppLocalizations l10n) {
-    final languages = {
-      'en': (
-        AppLocalizations.languageLabel('en'),
-        '🇬🇧',
-        NeoBrutalistTheme.blue
-      ),
-      'tr': (
-        AppLocalizations.languageLabel('tr'),
-        '🇹🇷',
-        NeoBrutalistTheme.red
-      ),
-      'de': (
-        AppLocalizations.languageLabel('de'),
-        '🇩🇪',
-        NeoBrutalistTheme.yellow
-      ),
-      'ru': (
-        AppLocalizations.languageLabel('ru'),
-        '🇷🇺',
-        NeoBrutalistTheme.purple
-      ),
-      'fr': (
-        AppLocalizations.languageLabel('fr'),
-        '🇫🇷',
-        NeoBrutalistTheme.green
-      ),
-      'es': (
-        AppLocalizations.languageLabel('es'),
-        '🇪🇸',
-        NeoBrutalistTheme.orange
-      ),
-    };
-
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 80,
-            height: 80,
-            decoration:
-                NeoBrutalistTheme.cardDecoration(NeoBrutalistTheme.blue),
-            child: const Icon(Icons.language_rounded,
-                size: 40, color: NeoBrutalistTheme.white),
-          ),
-          const SizedBox(height: 24),
-          Text(l10n.upper('chooseLanguageTitle'),
-              style: NeoBrutalistTheme.headlineLarge),
-          const SizedBox(height: 32),
-          ...languages.entries.map((e) => Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: GestureDetector(
-                  onTap: () {
-                    setState(() => _selectedLanguage = e.key);
-                    ref.read(appStateProvider.notifier).setLanguage(e.key);
-                  },
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: _selectedLanguage == e.key
-                          ? e.value.$3
-                          : NeoBrutalistTheme.white,
-                      borderRadius: BorderRadius.circular(12),
-                      border:
-                          Border.all(color: NeoBrutalistTheme.black, width: 3),
-                      boxShadow: _selectedLanguage == e.key
-                          ? NeoBrutalistTheme.brutalistShadowSmall
-                          : null,
-                    ),
+                  // Progress indicator
+                  Padding(
+                    padding: const EdgeInsets.all(20),
                     child: Row(
-                      children: [
-                        Text(e.value.$2, style: const TextStyle(fontSize: 24)),
-                        const SizedBox(width: 16),
-                        Text(
-                          e.value.$1,
-                          style: NeoBrutalistTheme.titleMedium.copyWith(
-                            color: _selectedLanguage == e.key
-                                ? NeoBrutalistTheme.white
-                                : NeoBrutalistTheme.black,
+                      children: List.generate(3, (index) {
+                        return Expanded(
+                          child: Container(
+                            height: 8,
+                            margin: EdgeInsets.only(right: index < 2 ? 8 : 0),
+                            decoration: BoxDecoration(
+                              color: index <= _currentPage
+                                  ? NeoBrutalistTheme.blue
+                                  : NeoBrutalistTheme.grey.withOpacity(0.3),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                  color: NeoBrutalistTheme.black, width: 2),
+                            ),
                           ),
-                        ),
-                        const Spacer(),
-                        if (_selectedLanguage == e.key)
-                          const Icon(Icons.check_circle,
-                              color: NeoBrutalistTheme.white),
+                        );
+                      }),
+                    ),
+                  ),
+                  Expanded(
+                    child: PageView(
+                      controller: _pageController,
+                      physics: const NeverScrollableScrollPhysics(),
+                      onPageChanged: (page) => setState(() => _currentPage = page),
+                      children: [
+                        _buildHotelStep(l10n),
+                        _buildRoomStep(l10n),
+                        _buildGuestStep(l10n),
                       ],
                     ),
                   ),
-                ),
-              )),
-        ],
-      ),
+                  _buildBottomBar(l10n),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (_isRestoring)
+          Positioned.fill(
+            child: Container(
+              color: NeoBrutalistTheme.black.withOpacity(0.3),
+              child: const Center(
+                child: CircularProgressIndicator(color: NeoBrutalistTheme.black),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -323,13 +310,9 @@ class _OnboardingWizardState extends ConsumerState<OnboardingWizard> {
       child: SingleChildScrollView(
         child: Column(
           children: [
-            Container(
-              width: 80,
-              height: 80,
-              decoration:
-                  NeoBrutalistTheme.cardDecoration(NeoBrutalistTheme.orange),
-              child: const Icon(Icons.hotel_rounded,
-                  size: 40, color: NeoBrutalistTheme.white),
+            const OnboardingIcon(
+              icon: Icons.hotel_rounded,
+              color: NeoBrutalistTheme.orange,
             ),
             const SizedBox(height: 24),
             Text(l10n.upper('onboardingHotelInfoTitle'),
@@ -361,6 +344,7 @@ class _OnboardingWizardState extends ConsumerState<OnboardingWizard> {
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
                     value: _selectedCurrency,
+                    dropdownColor: NeoBrutalistTheme.white,
                     style: NeoBrutalistTheme.bodyLarge,
                     decoration: InputDecoration(
                       labelText: l10n.t('currency'),
@@ -371,8 +355,12 @@ class _OnboardingWizardState extends ConsumerState<OnboardingWizard> {
                             color: NeoBrutalistTheme.black, width: 2),
                       ),
                     ),
-                    items: ['EUR', 'USD', 'TRY', 'GBP', 'RUB'].map((code) {
-                      return DropdownMenuItem(value: code, child: Text(code));
+                    menuMaxHeight: 360,
+                    items: supportedCurrencies.map((option) {
+                      return DropdownMenuItem(
+                        value: option.code,
+                        child: Text('${option.code} (${option.symbol})'),
+                      );
                     }).toList(),
                     onChanged: (val) {
                       if (val != null) setState(() => _selectedCurrency = val);
@@ -428,142 +416,181 @@ class _OnboardingWizardState extends ConsumerState<OnboardingWizard> {
   }
 
   Widget _buildRoomStep(AppLocalizations l10n) {
+    final lang = l10n.locale.languageCode;
+    final isPremium = ref.watch(isProProvider);
+
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Container(
-            width: 80,
-            height: 80,
-            decoration:
-                NeoBrutalistTheme.cardDecoration(NeoBrutalistTheme.purple),
-            child: const Icon(Icons.bed_rounded,
-                size: 40, color: NeoBrutalistTheme.white),
+          const OnboardingIcon(
+            icon: Icons.bed_rounded,
+            color: NeoBrutalistTheme.purple,
           ),
           const SizedBox(height: 24),
           Text(l10n.upper('onboardingRoomSettingsTitle'),
               style: NeoBrutalistTheme.headlineLarge),
           const SizedBox(height: 16),
           Text(
-            l10n.t('onboardingFreeRoomLimit'),
+            _roomStepDescription(lang, isPremium),
             style: NeoBrutalistTheme.bodyLarge
                 .copyWith(color: NeoBrutalistTheme.grey),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 32),
-          NeoCard(
-            color: NeoBrutalistTheme.purple,
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              children: [
-                Text(
-                  '${PlanLimits.freeMaxRooms}',
-                  style: NeoBrutalistTheme.displayLarge
-                      .copyWith(color: NeoBrutalistTheme.white),
-                ),
-                Text(
-                  l10n.upper('onboardingFreeRoom'),
-                  style: NeoBrutalistTheme.labelLarge
-                      .copyWith(color: NeoBrutalistTheme.white),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          GestureDetector(
-            onTap: () => context.push('/paywall'),
-            child: NeoCard(
-              color: NeoBrutalistTheme.yellow,
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                children: [
-                  const Icon(Icons.star_rounded,
-                      color: NeoBrutalistTheme.black),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      l10n.t('onboardingPremiumUnlimitedRooms'),
-                      style: NeoBrutalistTheme.bodyMedium,
-                    ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              // Minus Button
+              GestureDetector(
+                onTap: () {
+                  if (_roomCount > 1) {
+                    setState(() => _roomCount--);
+                  }
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: NeoBrutalistTheme.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: NeoBrutalistTheme.black, width: 2),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: NeoBrutalistTheme.black,
+                        offset: Offset(2, 2),
+                      )
+                    ],
                   ),
-                  const Icon(Icons.arrow_forward_ios_rounded,
-                      color: NeoBrutalistTheme.black, size: 16),
-                ],
+                  child: const Icon(Icons.remove, color: NeoBrutalistTheme.black),
+                ),
+              ),
+              const SizedBox(width: 24),
+              // Room Count Display Card
+              NeoCard(
+                color: NeoBrutalistTheme.purple,
+                padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
+                child: Column(
+                  children: [
+                    Text(
+                      '$_roomCount',
+                      style: NeoBrutalistTheme.displayLarge
+                          .copyWith(color: NeoBrutalistTheme.white),
+                    ),
+                    Text(
+                      _roomCount > 1 
+                          ? l10n.upper('rooms') 
+                          : l10n.upper('room'),
+                      style: NeoBrutalistTheme.labelLarge
+                          .copyWith(color: NeoBrutalistTheme.white),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 24),
+              // Plus Button
+              GestureDetector(
+                onTap: () {
+                  if (isPremium) {
+                    if (_roomCount < 50) {
+                      setState(() => _roomCount++);
+                    }
+                  } else {
+                    if (_roomCount < PlanLimits.freeMaxRooms) {
+                      setState(() => _roomCount++);
+                    } else {
+                      context.push('/paywall');
+                    }
+                  }
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: NeoBrutalistTheme.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: NeoBrutalistTheme.black, width: 2),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: NeoBrutalistTheme.black,
+                        offset: Offset(2, 2),
+                      )
+                    ],
+                  ),
+                  child: const Icon(Icons.add, color: NeoBrutalistTheme.black),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 32),
+          if (!isPremium) ...[
+            GestureDetector(
+              onTap: () => context.push('/paywall'),
+              child: NeoCard(
+                color: NeoBrutalistTheme.yellow,
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    const Icon(Icons.star_rounded,
+                        color: NeoBrutalistTheme.black),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        l10n.t('onboardingPremiumUnlimitedRooms'),
+                        style: NeoBrutalistTheme.bodyMedium,
+                      ),
+                    ),
+                    const Icon(Icons.arrow_forward_ios_rounded,
+                        color: NeoBrutalistTheme.black, size: 16),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAccountStep(AppLocalizations l10n) {
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 80,
-              height: 80,
-              decoration:
-                  NeoBrutalistTheme.cardDecoration(NeoBrutalistTheme.green),
-              child: const Icon(Icons.person_rounded,
-                  size: 40, color: NeoBrutalistTheme.white),
-            ),
-            const SizedBox(height: 24),
-            Text(l10n.upper('createAccount'),
-                style: NeoBrutalistTheme.headlineLarge),
-            const SizedBox(height: 32),
-            NeoCard(
-              color: NeoBrutalistTheme.white,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  TextFormField(
-                    controller: _emailController,
-                    style: NeoBrutalistTheme.bodyLarge,
-                    decoration: InputDecoration(
-                      labelText: l10n.t('email'),
-                      labelStyle: NeoBrutalistTheme.bodyMedium,
-                      prefixIcon: const Icon(Icons.email_rounded),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(
-                            color: NeoBrutalistTheme.black, width: 2),
+            const SizedBox(height: 16),
+            GestureDetector(
+              onTap: () async {
+                setState(() => _isRestoring = true);
+                try {
+                  final restored = await ref.read(paywallProvider.notifier).restorePurchases();
+                  if (!mounted) return;
+                  if (restored) {
+                    await ref.read(appStateProvider.notifier).reconcilePremiumAccess();
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(_restoreSuccessText(lang)),
+                        backgroundColor: Colors.green,
                       ),
-                    ),
-                    validator: (v) => v != null && v.contains('@')
-                        ? null
-                        : l10n.t('invalidEmail'),
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _passwordController,
-                    obscureText: true,
-                    style: NeoBrutalistTheme.bodyLarge,
-                    decoration: InputDecoration(
-                      labelText: l10n.t('password'),
-                      labelStyle: NeoBrutalistTheme.bodyMedium,
-                      prefixIcon: const Icon(Icons.lock_rounded),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(
-                            color: NeoBrutalistTheme.black, width: 2),
+                    );
+                  } else {
+                    final err = ref.read(paywallProvider).error ?? 'Unknown error';
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(_restoreFailedText(lang, err)),
+                        backgroundColor: NeoBrutalistTheme.red,
                       ),
+                    );
+                  }
+                } catch (ex) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(_restoreFailedText(lang, ex.toString())),
+                      backgroundColor: NeoBrutalistTheme.red,
                     ),
-                    validator: (v) => v != null && v.length >= 6
-                        ? null
-                        : l10n.t('minPasswordLength'),
-                  ),
-                ],
+                  );
+                } finally {
+                  if (mounted) setState(() => _isRestoring = false);
+                }
+              },
+              child: Text(
+                l10n.t('paywallRestorePurchases'),
+                style: NeoBrutalistTheme.bodyMedium.copyWith(
+                  color: NeoBrutalistTheme.grey,
+                  decoration: TextDecoration.underline,
+                ),
               ),
             ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -590,18 +617,31 @@ class _OnboardingWizardState extends ConsumerState<OnboardingWizard> {
               ),
             )
           else
-            const SizedBox.shrink(),
+            GestureDetector(
+              onTap: () => context.go('/onboarding-intro'),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                decoration: BoxDecoration(
+                  color: NeoBrutalistTheme.white,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: NeoBrutalistTheme.black, width: 2),
+                ),
+                child: Text(l10n.upper('onboardingBack'),
+                    style: NeoBrutalistTheme.labelLarge),
+              ),
+            ),
           GestureDetector(
-            onTap: _currentPage == 1 ? _finishOnboarding : _nextPage,
+            onTap: _currentPage == 2 ? _finishOnboarding : _nextPage,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
               decoration: NeoBrutalistTheme.cardDecoration(
-                _currentPage == 1
+                _currentPage == 2
                     ? NeoBrutalistTheme.green
                     : NeoBrutalistTheme.blue,
               ),
               child: Text(
-                _currentPage == 1
+                _currentPage == 2
                     ? l10n.upper('onboardingComplete')
                     : l10n.upper('onboardingNext'),
                 style: NeoBrutalistTheme.labelLarge
@@ -612,5 +652,424 @@ class _OnboardingWizardState extends ConsumerState<OnboardingWizard> {
         ],
       ),
     );
+  }
+
+  String _firstGuestsSubtitle(String lang) {
+    switch (lang) {
+      case 'tr':
+        return 'İlk misafirlerinizi ekleyin (İsteğe bağlı)';
+      case 'de':
+        return 'Fügen Sie Ihre ersten Gäste hinzu (Optional)';
+      case 'ru':
+        return 'Добавьте первых гостей (Необязательно)';
+      case 'fr':
+        return 'Ajoutez vos premiers invités (Facultatif)';
+      case 'es':
+        return 'Agregue sus primeros huéspedes (Opcional)';
+      case 'uk':
+        return 'Додайте перших гостей (необов’язково)';
+      default:
+        return 'Add your first guests (Optional)';
+    }
+  }
+
+  String _guestListTitle(String lang) {
+    switch (lang) {
+      case 'tr':
+        return 'Misafir Listesi';
+      case 'de':
+        return 'Gästeliste';
+      case 'ru':
+        return 'Список гостей';
+      case 'fr':
+        return 'Liste des invités';
+      case 'es':
+        return 'Lista de huéspedes';
+      case 'uk':
+        return 'Список гостей';
+      default:
+        return 'Guest List';
+    }
+  }
+
+  String _noGuestsAdded(String lang) {
+    switch (lang) {
+      case 'tr':
+        return 'Henüz misafir eklenmedi';
+      case 'de':
+        return 'Noch keine Gäste hinzugefügt';
+      case 'ru':
+        return 'Гости еще не добавлены';
+      case 'fr':
+        return 'Aucun invité ajouté pour le moment';
+      case 'es':
+        return 'Aún no se han agregado huéspedes';
+      case 'uk':
+        return 'Гостей ще не додано';
+      default:
+        return 'No guests added yet';
+    }
+  }
+
+  Widget _buildGuestStep(AppLocalizations l10n) {
+    final lang = l10n.locale.languageCode;
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: SingleChildScrollView(
+        child: Column(
+          children: [
+            const OnboardingIcon(
+              icon: Icons.people_rounded,
+              color: NeoBrutalistTheme.purple,
+            ),
+            const SizedBox(height: 24),
+            Text(l10n.upper('guests'),
+                style: NeoBrutalistTheme.headlineLarge),
+            const SizedBox(height: 8),
+            Text(
+              _firstGuestsSubtitle(lang),
+              style: NeoBrutalistTheme.bodyLarge
+                  .copyWith(color: NeoBrutalistTheme.grey),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            NeoCard(
+              color: NeoBrutalistTheme.white,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  GestureDetector(
+                    onTap: () async {
+                      final scanResult = await OcrScannerService.scanIdCard(context);
+                      if (context.mounted && scanResult != null) {
+                        setState(() {
+                          if (scanResult.name.isNotEmpty) {
+                            _guestNameController.text = scanResult.name;
+                          }
+                          if (scanResult.phone != null) {
+                            _guestPhoneController.text = scanResult.phone!;
+                          }
+                          if (scanResult.nationalId != null) {
+                            _guestIdentityNo = scanResult.nationalId;
+                          }
+                          if (scanResult.email != null) {
+                            _guestEmail = scanResult.email;
+                          }
+                          if (scanResult.birthDate != null) {
+                            _guestBirthDate = scanResult.birthDate;
+                          }
+                          if (scanResult.gender != null) {
+                            _guestGender = scanResult.gender;
+                          }
+                        });
+                      }
+                    },
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 16),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: NeoBrutalistTheme.cardDecoration(NeoBrutalistTheme.purple),
+                      child: Center(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.camera_alt_rounded, color: NeoBrutalistTheme.white),
+                            const SizedBox(width: 8),
+                            Text(
+                              _ocrButtonText(l10n.locale.languageCode),
+                              style: NeoBrutalistTheme.labelLarge.copyWith(color: NeoBrutalistTheme.white),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  TextField(
+                    controller: _guestNameController,
+                    style: NeoBrutalistTheme.bodyLarge,
+                    decoration: InputDecoration(
+                      labelText: l10n.t('name'),
+                      labelStyle: NeoBrutalistTheme.bodyMedium,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(
+                            color: NeoBrutalistTheme.black, width: 2),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(
+                            color: NeoBrutalistTheme.black, width: 2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _guestPhoneController,
+                    style: NeoBrutalistTheme.bodyLarge,
+                    keyboardType: TextInputType.phone,
+                    decoration: InputDecoration(
+                      labelText: l10n.t('phone'),
+                      labelStyle: NeoBrutalistTheme.bodyMedium,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(
+                            color: NeoBrutalistTheme.black, width: 2),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(
+                            color: NeoBrutalistTheme.black, width: 2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  // Date of Birth DatePicker
+                  GestureDetector(
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: _guestBirthDate ?? DateTime(2000),
+                        firstDate: DateTime(1900),
+                        lastDate: DateTime.now(),
+                        builder: buildBoutiFlowPicker,
+                      );
+                      if (picked != null) {
+                        setState(() {
+                          _guestBirthDate = picked;
+                        });
+                      }
+                    },
+                    child: InputDecorator(
+                      decoration: InputDecoration(
+                        labelText: l10n.t('birthDate'),
+                        labelStyle: NeoBrutalistTheme.bodyMedium,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(
+                              color: NeoBrutalistTheme.black, width: 2),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(
+                              color: NeoBrutalistTheme.black, width: 2),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            _guestBirthDate == null
+                                ? ''
+                                : '${_guestBirthDate!.day.toString().padLeft(2, '0')}.${_guestBirthDate!.month.toString().padLeft(2, '0')}.${_guestBirthDate!.year}',
+                            style: NeoBrutalistTheme.bodyLarge,
+                          ),
+                          const Icon(Icons.calendar_today_rounded, color: NeoBrutalistTheme.black),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  // Gender Dropdown
+                  DropdownButtonFormField<String?>(
+                    value: _guestGender,
+                    dropdownColor: NeoBrutalistTheme.white,
+                    style: NeoBrutalistTheme.bodyLarge,
+                    decoration: InputDecoration(
+                      labelText: l10n.t('gender'),
+                      labelStyle: NeoBrutalistTheme.bodyMedium,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(
+                            color: NeoBrutalistTheme.black, width: 2),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(
+                            color: NeoBrutalistTheme.black, width: 2),
+                      ),
+                    ),
+                    items: [
+                      DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text(l10n.t('selectGender')),
+                      ),
+                      DropdownMenuItem<String?>(
+                        value: 'male',
+                        child: Text(l10n.t('genderMale')),
+                      ),
+                      DropdownMenuItem<String?>(
+                        value: 'female',
+                        child: Text(l10n.t('genderFemale')),
+                      ),
+                      DropdownMenuItem<String?>(
+                        value: 'other',
+                        child: Text(l10n.t('genderOther')),
+                      ),
+                    ],
+                    onChanged: (val) {
+                      setState(() {
+                        _guestGender = val;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  GestureDetector(
+                    onTap: () {
+                      final name = _guestNameController.text.trim();
+                      final phone = _guestPhoneController.text.trim();
+                      if (name.isNotEmpty) {
+                        setState(() {
+                          _initialGuests.add({
+                            'name': name,
+                            'phone': phone,
+                            'identityNo': _guestIdentityNo ?? '',
+                            'email': _guestEmail ?? '',
+                            'birthDate': _guestBirthDate != null ? _guestBirthDate!.toIso8601String() : '',
+                            'gender': _guestGender ?? '',
+                          });
+                          _guestNameController.clear();
+                          _guestPhoneController.clear();
+                          _guestIdentityNo = null;
+                          _guestEmail = null;
+                          _guestBirthDate = null;
+                          _guestGender = null;
+                        });
+                      }
+                    },
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: NeoBrutalistTheme.cardDecoration(NeoBrutalistTheme.purple),
+                      child: Center(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.person_add_rounded, color: NeoBrutalistTheme.white, size: 20),
+                            const SizedBox(width: 8),
+                            Text(
+                              l10n.upper('addGuest'),
+                              style: NeoBrutalistTheme.labelLarge.copyWith(color: NeoBrutalistTheme.white),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+            Text(
+              _guestListTitle(lang),
+              style: NeoBrutalistTheme.titleMedium,
+            ),
+            const SizedBox(height: 12),
+            if (_initialGuests.isEmpty)
+              NeoCard(
+                color: NeoBrutalistTheme.white,
+                padding: const EdgeInsets.all(16),
+                child: Center(
+                  child: Text(
+                    _noGuestsAdded(lang),
+                    style: NeoBrutalistTheme.bodyMedium.copyWith(color: NeoBrutalistTheme.grey),
+                  ),
+                ),
+              )
+            else
+              ListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: _initialGuests.length,
+                itemBuilder: (context, index) {
+                  final guest = _initialGuests[index];
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: NeoCard(
+                      color: NeoBrutalistTheme.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: NeoBrutalistTheme.cardDecoration(NeoBrutalistTheme.blue),
+                            child: const Icon(Icons.person, color: NeoBrutalistTheme.white, size: 18),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(guest['name']!, style: NeoBrutalistTheme.titleMedium),
+                                if (guest['phone']!.isNotEmpty)
+                                  Text(guest['phone']!, style: NeoBrutalistTheme.bodyMedium.copyWith(color: NeoBrutalistTheme.grey)),
+                                if (guest['birthDate'] != null && guest['birthDate']!.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text(
+                                      '🍰 ${DateTime.parse(guest['birthDate']!).day.toString().padLeft(2, '0')}.${DateTime.parse(guest['birthDate']!).month.toString().padLeft(2, '0')}.${DateTime.parse(guest['birthDate']!).year}',
+                                      style: NeoBrutalistTheme.bodyMedium.copyWith(color: NeoBrutalistTheme.grey, fontSize: 12),
+                                    ),
+                                  ),
+                                if (guest['gender'] != null && guest['gender']!.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text(
+                                      '👤 ${guest['gender'] == 'male' ? l10n.t('genderMale') : guest['gender'] == 'female' ? l10n.t('genderFemale') : l10n.t('genderOther')}',
+                                      style: NeoBrutalistTheme.bodyMedium.copyWith(color: NeoBrutalistTheme.grey, fontSize: 12),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline_rounded, color: NeoBrutalistTheme.red),
+                            onPressed: () {
+                              setState(() {
+                                _initialGuests.removeAt(index);
+                              });
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            const SizedBox(height: 100),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String defaultCurrencyForLanguage(String languageCode) {
+  switch (languageCode.toLowerCase()) {
+    case 'tr':
+      return 'TRY';
+    case 'ru':
+      return 'RUB';
+    case 'uk':
+      return 'UAH';
+    default:
+      return 'EUR';
+  }
+}
+
+String _ocrButtonText(String lang) {
+  switch (lang) {
+    case 'tr':
+      return 'Kimlik Tara (OCR)';
+    case 'de':
+      return 'Ausweis scannen (OCR)';
+    case 'ru':
+      return 'Сканировать ID (OCR)';
+    case 'fr':
+      return 'Scanner ID (OCR)';
+    case 'es':
+      return 'Escanear ID (OCR)';
+    case 'uk':
+      return 'Сканувати документ (OCR)';
+    default:
+      return 'Scan ID (OCR)';
   }
 }

@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -83,7 +85,7 @@ class SupabaseAuthService {
 
       final idToken = credential.identityToken;
       if (idToken == null) {
-        return AuthResult(success: false, error: 'Apple token alınamadı');
+        return AuthResult(success: false, error: 'apple_identity_token_missing');
       }
 
       // Sign in with Supabase using Apple token
@@ -102,10 +104,74 @@ class SupabaseAuthService {
         );
       }
 
-      return AuthResult(success: false, error: 'Supabase giriş başarısız');
+      return AuthResult(success: false, error: 'supabase_sign_in_failed');
     } catch (e) {
       debugPrint('Apple sign in error: $e');
       return AuthResult(success: false, error: e.toString());
+    }
+  }
+
+  /// Deep link Supabase sends the browser back to after Google sign-in.
+  /// Must be listed under Auth → URL Configuration → Redirect URLs and match
+  /// the intent filter in AndroidManifest.xml.
+  static const String oauthRedirectUrl = 'com.boutiflow.app://login-callback';
+
+  /// Sign in with Google through Supabase's browser OAuth flow (used on
+  /// Android, where native Apple sign-in is unavailable).
+  Future<AuthResult> signInWithGoogle() async {
+    final completer = Completer<AuthResult>();
+    StreamSubscription<AuthState>? authSub;
+    AppLifecycleListener? lifecycle;
+    Timer? cancelTimer;
+
+    void finish(AuthResult result) {
+      if (!completer.isCompleted) completer.complete(result);
+    }
+
+    try {
+      authSub = client.auth.onAuthStateChange.listen((data) async {
+        final session = data.session;
+        if (data.event == AuthChangeEvent.signedIn && session != null) {
+          await _saveSession(session.user);
+          finish(AuthResult(
+            success: true,
+            userId: session.user.id,
+            email: session.user.email,
+          ));
+        }
+      }, onError: (Object e) {
+        finish(AuthResult(success: false, error: e.toString()));
+      });
+
+      // The browser returns to the app either through the deep link (session
+      // arrives shortly after) or because the user closed it. Give the code
+      // exchange time to finish before treating the return as a cancel.
+      lifecycle = AppLifecycleListener(onResume: () {
+        cancelTimer?.cancel();
+        cancelTimer = Timer(const Duration(seconds: 10), () {
+          finish(AuthResult(success: false, error: 'cancelled'));
+        });
+      });
+
+      final launched = await client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: oauthRedirectUrl,
+      );
+      if (!launched) {
+        finish(AuthResult(success: false, error: 'google_launch_failed'));
+      }
+
+      return await completer.future.timeout(
+        const Duration(minutes: 5),
+        onTimeout: () => AuthResult(success: false, error: 'cancelled'),
+      );
+    } catch (e) {
+      debugPrint('Google sign in error: $e');
+      return AuthResult(success: false, error: e.toString());
+    } finally {
+      cancelTimer?.cancel();
+      lifecycle?.dispose();
+      await authSub?.cancel();
     }
   }
 

@@ -264,4 +264,126 @@ void main() {
       ),
     );
   });
+
+  test('wipeAllData clears all data tables and re-seeds default room type and message templates', () async {
+    // Enable SQLite foreign key constraints specifically for this test
+    await db.customStatement('PRAGMA foreign_keys = ON;');
+
+    await service.createRoom('Temp Room', hotelId: 'hotel_1', roomTypeId: 'rt_standard');
+    
+    // Add child table data referencing existing database rows to verify foreign keys constraints deletion order
+    await db.into(db.guestDocuments).insert(
+          GuestDocumentsCompanion.insert(
+            id: 'doc_1',
+            guestId: 'guest_1',
+            filePath: 'path/to/file',
+          ),
+        );
+    await db.into(db.messagesLog).insert(
+          MessagesLogCompanion.insert(
+            id: 'msg_1',
+            hotelId: 'hotel_1',
+            guestId: const Value('guest_1'),
+            templateCode: 'checkout_thanks',
+            language: 'tr',
+            renderedBody: 'Teşekkürler',
+            channel: 'whatsapp',
+          ),
+        );
+    await db.into(db.payments).insert(
+          PaymentsCompanion.insert(
+            id: 'pay_1',
+            bookingId: 'booking_1',
+            amount: 150.0,
+            date: DateTime.now(),
+          ),
+        );
+    await db.into(db.roomServiceOrders).insert(
+          RoomServiceOrdersCompanion.insert(
+            id: 'order_1',
+            hotelId: 'hotel_1',
+            roomId: 'room_1',
+            itemName: 'Coffee',
+            price: 5.0,
+          ),
+        );
+
+    var rooms = await service.fetchRooms('hotel_1');
+    expect(rooms, isNotEmpty);
+
+    await service.wipeAllData('hotel_1');
+
+    final bookings = await service.fetchBookings('hotel_1');
+    expect(bookings, isEmpty);
+
+    rooms = await service.fetchRooms('hotel_1');
+    expect(rooms, isEmpty);
+
+    final guests = await service.fetchGuests('hotel_1');
+    expect(guests, isEmpty);
+
+    final roomTypes = await service.fetchRoomTypes();
+    expect(roomTypes, isNotEmpty);
+    expect(roomTypes.any((t) => t.id == 'rt_standard'), isTrue);
+
+    final templates = await db.select(db.messageTemplates).get();
+    expect(templates, isNotEmpty);
+  });
+
+  test('Caravan persistence: room and booking creation with caravan metadata and fields', () async {
+    // 1. Create a room as a caravan
+    await service.createRoom(
+      'Mavi Karavan',
+      hotelId: 'hotel_1',
+      roomTypeId: 'rt_standard',
+      isCaravan: true,
+      licensePlate: '34ABC123',
+    );
+
+    final rooms = await service.fetchRooms('hotel_1');
+    final caravanRoom = rooms.firstWhere((r) => r.name == 'Mavi Karavan');
+    expect(caravanRoom.isCaravan, isTrue);
+    expect(caravanRoom.licensePlate, '34ABC123');
+
+    // 2. Create a booking for that caravan with odometer and fuel fields
+    final checkIn = DateTime(2026, 6, 1);
+    final checkOut = DateTime(2026, 6, 5);
+
+    await service.createBooking(
+      hotelId: 'hotel_1',
+      roomId: caravanRoom.id,
+      guestId: 'guest_1',
+      checkIn: checkIn,
+      checkOut: checkOut,
+      odometerStart: 12500.0,
+      odometerEnd: 12850.0,
+      fuelLevel: 'fuelFull',
+      fuelLevelReturn: 'fuelHalf',
+      depositAmount: 1500.0,
+      deliveryLocation: 'Kadıköy',
+      returnLocation: 'Sabiha Gökçen',
+    );
+
+    final bookings = await service.fetchBookings('hotel_1');
+    final caravanBooking = bookings.firstWhere((b) => b.room.id == caravanRoom.id);
+    expect(caravanBooking.odometerStart, 12500.0);
+    expect(caravanBooking.odometerEnd, 12850.0);
+    expect(caravanBooking.fuelLevel, 'fuelFull');
+    expect(caravanBooking.fuelLevelReturn, 'fuelHalf');
+    expect(caravanBooking.depositAmount, 1500.0);
+    expect(caravanBooking.deliveryLocation, 'Kadıköy');
+    expect(caravanBooking.returnLocation, 'Sabiha Gökçen');
+
+    // 3. Update the booking and retrieve it
+    final updatedBooking = caravanBooking.copyWith(
+      odometerEnd: 12900.0,
+      fuelLevelReturn: 'fuelQuarter',
+    );
+    await service.updateBooking(updatedBooking);
+
+    final bookingsAfterUpdate = await service.fetchBookings('hotel_1');
+    final retrievedBooking = bookingsAfterUpdate.firstWhere((b) => b.room.id == caravanRoom.id);
+    expect(retrievedBooking.odometerEnd, 12900.0);
+    expect(retrievedBooking.fuelLevelReturn, 'fuelQuarter');
+  });
 }

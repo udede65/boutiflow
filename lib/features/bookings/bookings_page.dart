@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'new_booking_gate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -24,18 +25,37 @@ class BookingsPage extends ConsumerWidget {
       body: SafeArea(
         child: Column(
           children: [
-            // === HEADER ===
             Padding(
               padding: const EdgeInsets.all(20),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    l10n.t('bookings').toUpperCase(),
-                    style: NeoBrutalistTheme.headlineLarge,
+                  if (Navigator.canPop(context)) ...[
+                    GestureDetector(
+                      onTap: () => Navigator.pop(context),
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        margin: const EdgeInsets.only(right: 12),
+                        decoration: BoxDecoration(
+                          color: NeoBrutalistTheme.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: NeoBrutalistTheme.black, width: 2),
+                        ),
+                        child: const Icon(
+                          Icons.arrow_back_rounded,
+                          color: NeoBrutalistTheme.black,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ],
+                  Expanded(
+                    child: Text(
+                      l10n.t('bookings').toUpperCase(),
+                      style: NeoBrutalistTheme.headlineLarge,
+                    ),
                   ),
                   GestureDetector(
-                    onTap: () => context.push('/bookings/add'),
+                    onTap: () => openNewBookingForm(context, ref),
                     child: Container(
                       padding: const EdgeInsets.all(12),
                       decoration: NeoBrutalistTheme.cardDecoration(
@@ -79,7 +99,7 @@ class BookingsPage extends ConsumerWidget {
                           const SizedBox(height: 24),
                           NeoButton(
                             text: l10n.upper('addBooking'),
-                            onPressed: () => context.push('/bookings/add'),
+                            onPressed: () => openNewBookingForm(context, ref),
                           ),
                         ],
                       ),
@@ -270,7 +290,7 @@ class _BookingCard extends StatelessWidget {
                   style: NeoBrutalistTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
-                _StatusChip(status: booking.status, l10n: l10n),
+                _StatusChip(status: booking.status, holdUntil: booking.holdUntil, l10n: l10n),
               ],
             ),
           ],
@@ -314,9 +334,10 @@ class _BookingCard extends StatelessWidget {
 }
 
 class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.status, required this.l10n});
+  const _StatusChip({required this.status, required this.holdUntil, required this.l10n});
 
   final BookingStatus status;
+  final DateTime? holdUntil;
   final AppLocalizations l10n;
 
   @override
@@ -326,8 +347,8 @@ class _StatusChip extends StatelessWidget {
 
     switch (status) {
       case BookingStatus.reserved:
-        color = NeoBrutalistTheme.blue;
-        label = l10n.t('reserved');
+        color = holdUntil == null ? NeoBrutalistTheme.blue : NeoBrutalistTheme.orange;
+        label = l10n.t(holdUntil == null ? 'reserved' : holdUntil!.isAfter(DateTime.now()) ? 'bookingHoldUntil' : 'holdExpired');
         break;
       case BookingStatus.checkedIn:
         color = NeoBrutalistTheme.green;

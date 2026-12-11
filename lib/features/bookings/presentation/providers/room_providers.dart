@@ -17,7 +17,7 @@ Future<RoomModel?> roomById(Ref ref, String roomId) async {
 }
 
 /// Room controller for mutations (add, update, delete)
-@riverpod
+@Riverpod(keepAlive: true)
 class RoomController extends _$RoomController {
   @override
   FutureOr<void> build() {
@@ -31,10 +31,10 @@ class RoomController extends _$RoomController {
     double defaultPrice = 0,
     String colorCode = '#3B82F6',
   }) async {
-    final userId = ref.read(supabaseClientProvider).auth.currentUser?.id;
-    if (userId == null) {
-      throw Exception('User not authenticated');
-    }
+    // Cloud (Supabase) sessions only exist for some sign-in methods. Rooms
+    // are always stored locally first, so a missing cloud user must not block
+    // adding a room; the repository attaches the cloud user when available.
+    final userId = ref.read(supabaseClientProvider).auth.currentUser?.id ?? '';
 
     final room = RoomModel(
       id: '',
@@ -59,7 +59,8 @@ class RoomController extends _$RoomController {
   }
 
   /// Update cleaning status (quick action for housekeeping)
-  Future<void> updateCleaningStatus(String roomId, CleaningStatus status) async {
+  Future<void> updateCleaningStatus(
+      String roomId, CleaningStatus status) async {
     await ref.read(roomRepositoryProvider).updateCleaningStatus(roomId, status);
     ref.invalidate(roomListProvider);
     ref.invalidate(roomByIdProvider(roomId));

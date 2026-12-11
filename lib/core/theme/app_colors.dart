@@ -49,7 +49,7 @@ class AppColors {
 
   factory AppColors.light() => const AppColors._(
     primary: Color(0xFF2560E9),
-    background: Color(0xFFF6F6F8),
+    background: Color(0xFFFFFBEB),
     surface: Color(0xFFFFFFFF),
     textPrimary: Color(0xFF0F172A),
     textSecondary: Color(0xFF64748B),

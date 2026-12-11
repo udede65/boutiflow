@@ -65,76 +65,84 @@ class NeoBrutalistTheme {
         boxShadow: brutalistShadowSmall,
       );
 
+  static const List<String> fontFallbacks = [
+    '.SF Pro Text',
+    '.SF UI Text',
+    'Helvetica Neue',
+    'Roboto',
+    'sans-serif',
+  ];
+
   // === TEXT STYLES ===
   static TextStyle get displayLarge => GoogleFonts.outfit(
         fontSize: 48,
         fontWeight: FontWeight.w900,
         color: black,
         height: 1.1,
-      );
+      ).copyWith(fontFamilyFallback: fontFallbacks);
 
   static TextStyle get displayMedium => GoogleFonts.outfit(
         fontSize: 36,
         fontWeight: FontWeight.w900,
         color: black,
         height: 1.1,
-      );
+      ).copyWith(fontFamilyFallback: fontFallbacks);
 
   static TextStyle get headlineLarge => GoogleFonts.outfit(
         fontSize: 28,
         fontWeight: FontWeight.w800,
         color: black,
-      );
+      ).copyWith(fontFamilyFallback: fontFallbacks);
 
   static TextStyle get headlineMedium => GoogleFonts.outfit(
         fontSize: 24,
         fontWeight: FontWeight.w800,
         color: black,
-      );
+      ).copyWith(fontFamilyFallback: fontFallbacks);
 
   static TextStyle get titleLarge => GoogleFonts.outfit(
         fontSize: 20,
         fontWeight: FontWeight.w700,
         color: black,
-      );
+      ).copyWith(fontFamilyFallback: fontFallbacks);
 
   static TextStyle get titleMedium => GoogleFonts.outfit(
         fontSize: 16,
         fontWeight: FontWeight.w700,
         color: black,
-      );
+      ).copyWith(fontFamilyFallback: fontFallbacks);
 
   static TextStyle get bodyLarge => GoogleFonts.outfit(
         fontSize: 16,
         fontWeight: FontWeight.w500,
         color: black,
-      );
+      ).copyWith(fontFamilyFallback: fontFallbacks);
 
   static TextStyle get bodyMedium => GoogleFonts.outfit(
         fontSize: 14,
         fontWeight: FontWeight.w500,
         color: black,
-      );
+      ).copyWith(fontFamilyFallback: fontFallbacks);
 
   static TextStyle get bodySmall => GoogleFonts.outfit(
         fontSize: 12,
         fontWeight: FontWeight.w500,
         color: black,
-      );
+      ).copyWith(fontFamilyFallback: fontFallbacks);
 
   static TextStyle get labelLarge => GoogleFonts.outfit(
         fontSize: 14,
         fontWeight: FontWeight.w700,
         color: black,
         letterSpacing: 0.5,
-      );
+      ).copyWith(fontFamilyFallback: fontFallbacks);
 
   static TextStyle get labelSmall => GoogleFonts.outfit(
         fontSize: 10,
         fontWeight: FontWeight.w700,
         color: black,
         letterSpacing: 0.5,
-      );
+      ).copyWith(fontFamilyFallback: fontFallbacks);
 
   // White text variants
   static TextStyle get displayLargeWhite => displayLarge.copyWith(color: white);

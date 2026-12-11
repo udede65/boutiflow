@@ -5,6 +5,7 @@ import '../../services/providers.dart';
 import '../../state/app_state.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../core/theme/neo_brutalist_theme.dart';
+import '../../core/models/entities.dart' show supportedCurrencies, getCurrencySymbol;
 
 class HotelInfoPage extends ConsumerStatefulWidget {
   const HotelInfoPage({super.key});
@@ -96,6 +97,7 @@ class _HotelInfoPageState extends ConsumerState<HotelInfoPage> {
             );
         ref.read(appStateProvider.notifier).updateUserProfile(
               user.copyWith(
+                hotelName: _nameController.text.trim(),
                 currency: _selectedCurrency,
                 checkInHour: _checkInController.text.trim(),
                 checkOutHour: _checkOutController.text.trim(),
@@ -151,6 +153,7 @@ class _HotelInfoPageState extends ConsumerState<HotelInfoPage> {
       appBar: AppBar(
         backgroundColor: NeoBrutalistTheme.cream,
         foregroundColor: NeoBrutalistTheme.black,
+        iconTheme: const IconThemeData(color: NeoBrutalistTheme.black),
         elevation: 0,
         title: Text(l10n.upper('hotelInfoPageTitle'),
             style: NeoBrutalistTheme.titleLarge),
@@ -202,14 +205,17 @@ class _HotelInfoPageState extends ConsumerState<HotelInfoPage> {
                           const SizedBox(height: 12),
                           DropdownButtonFormField<String>(
                             value: _selectedCurrency,
+                            dropdownColor: NeoBrutalistTheme.white,
                             style: NeoBrutalistTheme.bodyLarge,
                             decoration: _neoInputDecoration(l10n.t('currency')),
+                            menuMaxHeight: 360,
                             items: [
-                              _currencyItem('TRY', '₺'),
-                              _currencyItem('EUR', '€'),
-                              _currencyItem('USD', '\$'),
-                              _currencyItem('GBP', '£'),
-                              _currencyItem('RUB', '₽'),
+                              for (final option in supportedCurrencies)
+                                _currencyItem(option.code, option.symbol),
+                              if (!supportedCurrencies.any(
+                                  (o) => o.code == _selectedCurrency))
+                                _currencyItem(_selectedCurrency,
+                                    getCurrencySymbol(_selectedCurrency)),
                             ],
                             onChanged: (val) {
                               if (val != null)

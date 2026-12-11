@@ -17,8 +17,11 @@ import 'package:roompilot_flutter/services/providers.dart';
 import 'package:roompilot_flutter/services/revenuecat_service.dart';
 import 'package:roompilot_flutter/services/supabase_auth_service.dart';
 
+final _iosOnly = TargetPlatformVariant.only(TargetPlatform.iOS);
+
 void main() {
-  testWidgets('shows only Apple sign in on login screen', (tester) async {
+  testWidgets('shows only Apple sign in on the iOS login screen',
+      (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -39,7 +42,41 @@ void main() {
     expect(find.text('Google ile Giriş Yap'), findsNothing);
     expect(find.text('Demo Hesabı ile Giriş'), findsNothing);
     expect(find.text('veya'), findsNothing);
-  });
+  }, variant: _iosOnly);
+
+  testWidgets('shows only Google sign in on the Android login screen',
+      (tester) async {
+    final fakeAuth = _FakeSupabaseAuthService();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          supabaseAuthServiceProvider.overrideWithValue(fakeAuth),
+        ],
+        child: MaterialApp(
+          locale: const Locale('tr'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            AppLocalizationsDelegate(),
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: const LoginPage(),
+        ),
+      ),
+    );
+
+    expect(find.byKey(const Key('login-google-button')), findsOneWidget);
+    expect(find.byKey(const Key('login-apple-button')), findsNothing);
+    expect(find.text('Apple ile Giriş Yap'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('login-google-button')));
+    await tester.pump();
+
+    expect(fakeAuth.googleSignInCount, 1);
+    expect(fakeAuth.appleSignInCount, 0);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets(
       'refreshes premium cloud data when Apple login restores a local session',
@@ -113,7 +150,7 @@ void main() {
     expect(fakeCloudSync.linkedHotelIds, ['hotel_1']);
     expect(fakeCloudSync.restoredHotelIds, ['hotel_1']);
     expect(find.text('dashboard'), findsOneWidget);
-  });
+  }, variant: _iosOnly);
 
   testWidgets('restores cloud data when RevenueCat receipt restore has premium',
       (tester) async {
@@ -185,9 +222,10 @@ void main() {
     expect(fakeCloudSync.restoredHotelIds, ['cloud_hotel_1']);
     expect(find.text('dashboard'), findsOneWidget);
     expect(find.text('paywall'), findsNothing);
-  });
+  }, variant: _iosOnly);
 
-  testWidgets('restores cloud data when Supabase marks the account premium',
+  testWidgets(
+      'does not restore cloud data from users.plan without a RevenueCat entitlement',
       (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
@@ -198,10 +236,11 @@ void main() {
       hasPro: false,
       restoredHasPro: false,
     );
+    // Even if the cloud users row says "premium" (a client-written field),
+    // the fake no longer exposes any such lookup: only RevenueCat decides.
     final fakeCloudSync = _FakeCloudSyncService(
       service,
       cloudHotelIdToFind: 'cloud_hotel_1',
-      cloudPremiumAccess: true,
     );
 
     final router = GoRouter(
@@ -253,13 +292,14 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(fakeRevenueCat.restorePurchasesCount, 1);
-    expect(fakeCloudSync.premiumAccessChecks, ['cloud_hotel_1']);
-    expect(fakeCloudSync.restoredHotelIds, ['cloud_hotel_1']);
-    expect(find.text('dashboard'), findsOneWidget);
-    expect(find.text('paywall'), findsNothing);
-  });
+    expect(fakeCloudSync.profileRestoredHotelIds, ['cloud_hotel_1']);
+    expect(fakeCloudSync.restoredHotelIds, isEmpty);
+    expect(fakeCloudSync.linkedHotelIds, isEmpty);
+    expect(find.text('paywall'), findsOneWidget);
+    expect(find.text('dashboard'), findsNothing);
+  }, variant: _iosOnly);
 
-  testWidgets('continues premium fallback restore after login widget unmounts',
+  testWidgets('continues premium restore after login widget unmounts',
       (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
@@ -275,7 +315,6 @@ void main() {
     final fakeCloudSync = _FakeCloudSyncService(
       service,
       cloudHotelIdToFind: 'cloud_hotel_1',
-      cloudPremiumAccess: true,
     );
 
     final router = GoRouter(
@@ -328,17 +367,24 @@ void main() {
     await tester.pump();
 
     restoreCompleter.complete(
-      const RestoreResult(success: true, hasPro: false),
+      const RestoreResult(success: true, hasPro: true),
     );
     await tester.pump(const Duration(seconds: 1));
 
-    expect(fakeCloudSync.premiumAccessChecks, ['cloud_hotel_1']);
     expect(fakeCloudSync.restoredHotelIds, ['cloud_hotel_1']);
-  });
+  }, variant: _iosOnly);
 }
 
 class _FakeSupabaseAuthService extends SupabaseAuthService {
   int appleSignInCount = 0;
+  int googleSignInCount = 0;
+
+  @override
+  Future<AuthResult> signInWithGoogle() async {
+    googleSignInCount++;
+    // Cancelled sign-in keeps the test on the login screen.
+    return AuthResult(success: false, error: 'signInFailedOrCancelled');
+  }
 
   @override
   Future<AuthResult> signInWithApple() async {
@@ -373,6 +419,9 @@ class _FakeRevenueCatService extends RevenueCatService {
   Future<bool> hasProAccess() async => hasPro;
 
   @override
+  Future<bool?> fetchProAccess() async => hasPro;
+
+  @override
   Future<RestoreResult> restorePurchases() async {
     restorePurchasesCount++;
     if (restoreCompleter != null) {
@@ -386,26 +435,17 @@ class _FakeCloudSyncService extends cloud_sync.CloudSyncService {
   _FakeCloudSyncService(
     BoutiFlowService localDb, {
     this.cloudHotelIdToFind,
-    this.cloudPremiumAccess = false,
   })  : _localDb = localDb,
         super(localDb);
 
   final BoutiFlowService _localDb;
   final String? cloudHotelIdToFind;
-  final bool cloudPremiumAccess;
   final List<String> linkedHotelIds = [];
   final List<String> profileRestoredHotelIds = [];
   final List<String> restoredHotelIds = [];
-  final List<String> premiumAccessChecks = [];
 
   @override
   Future<String?> findHotelIdFromCloud() async => cloudHotelIdToFind;
-
-  @override
-  Future<bool> hasPremiumAccessFromCloud(String hotelId) async {
-    premiumAccessChecks.add(hotelId);
-    return cloudPremiumAccess;
-  }
 
   @override
   Future<void> linkCurrentUserToHotel(String hotelId) async {

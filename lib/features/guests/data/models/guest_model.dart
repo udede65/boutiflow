@@ -1,3 +1,4 @@
+// ignore_for_file: invalid_annotation_target
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'guest_model.freezed.dart';
@@ -18,6 +19,8 @@ abstract class GuestModel with _$GuestModel {
     @JsonKey(name: 'is_blacklisted') @Default(false) bool isBlacklisted,
     String? email,
     String? notes,
+    @JsonKey(name: 'birth_date') DateTime? birthDate,
+    String? gender,
     @JsonKey(name: 'created_at') DateTime? createdAt,
     @JsonKey(name: 'updated_at') DateTime? updatedAt,
   }) = _GuestModel;
@@ -43,6 +46,8 @@ abstract class GuestModel with _$GuestModel {
           : (json['is_blacklisted']?.toString().toLowerCase() == 'true'),
       email: json['email']?.toString(),
       notes: json['notes']?.toString(),
+      birthDate: parseDateTime(json['birth_date']),
+      gender: json['gender']?.toString(),
       createdAt: parseDateTime(json['created_at']),
       updatedAt: parseDateTime(json['updated_at']),
     );
@@ -60,6 +65,8 @@ abstract class GuestModel with _$GuestModel {
       'is_blacklisted': isBlacklisted,
       'email': email,
       'notes': notes,
+      'birth_date': birthDate?.toUtc().toIso8601String(),
+      'gender': gender,
       'created_at': createdAt?.toUtc().toIso8601String(),
       'updated_at': updatedAt?.toUtc().toIso8601String(),
     };

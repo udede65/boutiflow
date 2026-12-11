@@ -4,44 +4,42 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:roompilot_flutter/core/localization/app_localizations.dart';
 import 'package:roompilot_flutter/features/auth/language_selection_screen.dart';
+import 'package:roompilot_flutter/features/onboarding/onboarding_preview.dart';
 import 'package:roompilot_flutter/features/onboarding/onboarding_screen.dart';
 
 void main() {
-  test('builds an informative onboarding tour with at least ten slides', () {
-    final slides = buildOnboardingSlides(AppLocalizations(const Locale('tr')));
+  const overviewTitles = {
+    'en': 'HOTEL & PROPERTY',
+    'tr': 'OTEL & TESİS YÖNETİMİ',
+    'de': 'HOTELVERWALTUNG',
+    'ru': 'УПРАВЛЕНИЕ ОТЕЛЕМ',
+    'fr': 'GESTION HÔTELIÈRE',
+    'es': 'GESTIÓN DE ALOJAMIENTOS',
+    'uk': 'ГОТЕЛЬ І САДИБА',
+  };
 
-    expect(slides.length, greaterThanOrEqualTo(10));
-    expect(slides.first.title, contains('BoutiFlow'));
-    expect(slides.map((slide) => slide.title), contains('Premium'));
-  });
-
-  test('localizes onboarding slide copy for every supported language', () {
-    const overviewTitles = {
-      'en': 'Run your hotel from one BoutiFlow workspace',
-      'tr': 'BoutiFlow ile otelinizi tek ekranda yönetin',
-      'de': 'Verwalte dein Hotel in einem BoutiFlow-Arbeitsbereich',
-      'ru': 'Управляйте отелем из одного пространства BoutiFlow',
-      'fr': 'Gérez votre hôtel depuis un espace BoutiFlow',
-      'es': 'Gestiona tu hotel desde un espacio BoutiFlow',
-    };
-
+  test('builds the four-step tour in the intended order for every language',
+      () {
     for (final entry in overviewTitles.entries) {
       final slides = buildOnboardingSlides(AppLocalizations(Locale(entry.key)));
 
+      expect(slides.first.title, entry.value, reason: entry.key);
       expect(
-        slides.first.title,
-        entry.value,
-        reason: 'overview slide should use ${entry.key} copy',
+        slides.map((slide) => slide.preview),
+        OnboardingPreviewKind.values,
+        reason: entry.key,
       );
     }
   });
 
   test('non-English onboarding slides avoid leftover English UI words', () {
     const forbiddenByLanguage = {
+      'tr': ['occupancy'],
       'de': ['Housekeeping', 'Status', 'Free-Plan', 'Cloud', 'sync'],
       'ru': ['sync'],
       'fr': ['sync', 'cloud'],
       'es': ['offline first', 'sync'],
+      'uk': ['sync', 'cloud', 'offline'],
     };
 
     for (final entry in forbiddenByLanguage.entries) {
@@ -51,9 +49,6 @@ void main() {
                 (slide) => [
                   slide.title,
                   slide.subtitle,
-                  ...slide.highlights,
-                  slide.statValue,
-                  slide.statLabel,
                 ],
               )
               .join(' ');
@@ -88,29 +83,21 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('1/11'), findsOneWidget);
-    expect(find.textContaining('BoutiFlow'), findsWidgets);
+    expect(find.text('1/4'), findsOneWidget);
+    expect(find.text(overviewTitles['tr']!), findsWidgets);
     expect(find.text('İLERİ'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('renders localized overview slides on a phone viewport',
+  testWidgets('renders all preview cards in every language on a small phone',
       (tester) async {
-    await tester.binding.setSurfaceSize(const Size(393, 852));
+    await tester.binding.setSurfaceSize(const Size(320, 568));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-
-    const overviewTitles = {
-      'en': 'Run your hotel from one BoutiFlow workspace',
-      'tr': 'BoutiFlow ile otelinizi tek ekranda yönetin',
-      'de': 'Verwalte dein Hotel in einem BoutiFlow-Arbeitsbereich',
-      'ru': 'Управляйте отелем из одного пространства BoutiFlow',
-      'fr': 'Gérez votre hôtel depuis un espace BoutiFlow',
-      'es': 'Gestiona tu hotel desde un espacio BoutiFlow',
-    };
 
     for (final entry in overviewTitles.entries) {
       await tester.pumpWidget(
         MaterialApp(
+          key: ValueKey(entry.key),
           locale: Locale(entry.key),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: const [
@@ -119,17 +106,31 @@ void main() {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
+          builder: (_, child) => MediaQuery.withClampedTextScaling(
+            minScaleFactor: 1.3,
+            child: child!,
+          ),
           home: const OnboardingScreen(),
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text(entry.value), findsWidgets);
-      expect(
-        tester.takeException(),
-        isNull,
-        reason: '${entry.key} overview should fit on a phone viewport',
-      );
+      final l10n = AppLocalizations(Locale(entry.key));
+      final slides = buildOnboardingSlides(l10n);
+      for (final slide in slides) {
+        final preview = find.byWidgetPredicate(
+          (widget) =>
+              widget is OnboardingPreview && widget.kind == slide.preview,
+        );
+        expect(preview, findsOneWidget, reason: entry.key);
+        expect(find.text(slide.title), findsWidgets);
+        expect(tester.takeException(), isNull,
+            reason: '${entry.key} ${slide.preview}');
+        if (slide != slides.last) {
+          await tester.tap(find.text(l10n.upper('onboardingNext')));
+          await tester.pumpAndSettle();
+        }
+      }
     }
   });
 

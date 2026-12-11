@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization/app_localizations.dart';
-import '../../core/services/interstitial_ad_service.dart';
+import '../../core/models/entities.dart' show PlanType;
+import '../../providers/booking_providers.dart' show roomsProvider;
+import '../../state/app_state.dart';
+import '../bookings/new_booking_gate.dart';
 import '../../core/theme/neo_brutalist_theme.dart';
 import '../bookings/data/models/room_model.dart';
+import '../bookings/data/models/booking_model.dart';
 import '../bookings/presentation/providers/room_providers.dart';
 import '../bookings/presentation/providers/booking_providers.dart';
-import '../paywall/paywall_provider.dart';
 
 class HousekeepingPage extends ConsumerStatefulWidget {
   const HousekeepingPage({super.key});
@@ -103,7 +108,7 @@ class _HousekeepingPageState extends ConsumerState<HousekeepingPage> {
                             Container(
                               padding: const EdgeInsets.all(24),
                               decoration: NeoBrutalistTheme.cardDecoration(
-                                NeoBrutalistTheme.grey.withOpacity(0.2),
+                                NeoBrutalistTheme.grey.withValues(alpha: 0.2),
                               ),
                               child: const Icon(
                                 Icons.cleaning_services_rounded,
@@ -202,18 +207,32 @@ class _HousekeepingPageState extends ConsumerState<HousekeepingPage> {
     );
   }
 
-  bool _isRoomOccupied(RoomModel room, List<dynamic> bookings) {
+  bool _isRoomOccupied(RoomModel room, List<BookingModel> bookings) {
     final now = DateTime.now();
     return bookings.any((b) =>
         b.roomId == room.id &&
-        b.status.name != 'cancelled' &&
-        b.status.name != 'checkedOut' &&
+        b.status != BookingStatus.cancelled &&
+        b.status != BookingStatus.checkedOut &&
         (b.checkIn.isBefore(now) || b.checkIn.isAtSameMomentAs(now)) &&
         b.checkOut.isAfter(now));
   }
 
-  void _showAddRoomDialog(BuildContext context, WidgetRef ref) {
+  Future<void> _showAddRoomDialog(BuildContext context, WidgetRef ref) async {
     final l10n = context.l10n;
+
+    // Enforce the free-plan room limit before showing the form.
+    final plan = ref.read(appStateProvider).user?.plan ?? PlanType.free;
+    int roomCount;
+    try {
+      roomCount = (await ref.read(roomsProvider.future)).length;
+    } catch (_) {
+      roomCount = ref.read(roomListProvider).value?.length ?? 0;
+    }
+    if (!context.mounted) return;
+    if (!canStartNewRoom(plan, roomCount)) {
+      showRoomLimitReached(context);
+      return;
+    }
     final nameController = TextEditingController();
     RoomType selectedType = RoomType.room;
     final priceController = TextEditingController(text: '0');
@@ -239,7 +258,8 @@ class _HousekeepingPageState extends ConsumerState<HousekeepingPage> {
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<RoomType>(
-                value: selectedType,
+                initialValue: selectedType,
+                dropdownColor: NeoBrutalistTheme.white,
                 decoration: InputDecoration(
                   labelText: l10n.t('roomType'),
                   border: OutlineInputBorder(
@@ -284,18 +304,33 @@ class _HousekeepingPageState extends ConsumerState<HousekeepingPage> {
 
                 final price = double.tryParse(priceController.text) ?? 0;
 
-                await ref.read(roomControllerProvider.notifier).addRoom(
-                      name: name,
-                      type: selectedType,
-                      defaultPrice: price,
+                try {
+                  await ref.read(roomControllerProvider.notifier).addRoom(
+                        name: name,
+                        type: selectedType,
+                        defaultPrice: price,
+                      );
+                } catch (error) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                            l10n.tf('errorWithMessage', {'error': error})),
+                        backgroundColor: NeoBrutalistTheme.red,
+                      ),
                     );
-
-                // Show interstitial ad for free users
-                if (!ref.read(isProProvider)) {
-                  InterstitialAdService.instance.showAd();
+                  }
+                  return;
                 }
+                ref.invalidate(roomsProvider);
 
-                if (context.mounted) Navigator.pop(context);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                        content: Text(l10n.tf('roomAdded', {'name': name}))),
+                  );
+                  Navigator.pop(context);
+                }
               },
               child: Text(l10n.t('add')),
             ),
@@ -342,7 +377,7 @@ class _RoomStatusCard extends ConsumerWidget {
     }
 
     return GestureDetector(
-      onLongPress: () => _toggleCleaningStatus(ref),
+      onLongPress: () => _toggleCleaningStatus(context, ref),
       child: NeoCard(
         color: NeoBrutalistTheme.white,
         padding: EdgeInsets.zero,
@@ -433,12 +468,8 @@ class _RoomStatusCard extends ConsumerWidget {
             // Action Menu
             PopupMenuButton<CleaningStatus>(
               icon: const Icon(Icons.more_vert, color: NeoBrutalistTheme.black),
-              onSelected: (CleaningStatus newStatus) {
-                ref.read(roomControllerProvider.notifier).updateCleaningStatus(
-                      room.id,
-                      newStatus,
-                    );
-              },
+              onSelected: (CleaningStatus newStatus) =>
+                  _updateStatus(context, ref, newStatus),
               itemBuilder: (BuildContext context) =>
                   <PopupMenuEntry<CleaningStatus>>[
                 PopupMenuItem<CleaningStatus>(
@@ -472,14 +503,27 @@ class _RoomStatusCard extends ConsumerWidget {
     );
   }
 
-  void _toggleCleaningStatus(WidgetRef ref) {
+  void _toggleCleaningStatus(BuildContext context, WidgetRef ref) {
     final newStatus = room.cleaningStatus == CleaningStatus.clean
         ? CleaningStatus.dirty
         : CleaningStatus.clean;
+    _updateStatus(context, ref, newStatus);
+  }
 
-    ref.read(roomControllerProvider.notifier).updateCleaningStatus(
-          room.id,
-          newStatus,
-        );
+  Future<void> _updateStatus(
+      BuildContext context, WidgetRef ref, CleaningStatus status) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
+    try {
+      await ref
+          .read(roomControllerProvider.notifier)
+          .updateCleaningStatus(room.id, status);
+      ref.invalidate(roomsProvider);
+    } catch (error) {
+      messenger.showSnackBar(SnackBar(
+        content: Text(l10n.tf('errorWithMessage', {'error': error})),
+        backgroundColor: NeoBrutalistTheme.red,
+      ));
+    }
   }
 }

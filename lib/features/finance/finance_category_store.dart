@@ -48,4 +48,39 @@ class FinanceCategoryStore {
 
     return FinanceCategory.custom(cleanLabel);
   }
+
+  static Future<void> renameExpenseCategory(
+    String hotelId,
+    String oldLabel,
+    String newLabel,
+  ) async {
+    final cleanHotelId = hotelId.trim();
+    final cleanOld = oldLabel.trim();
+    final cleanNew = newLabel.trim();
+    if (cleanHotelId.isEmpty || cleanOld.isEmpty || cleanNew.isEmpty) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    final key = _key(cleanHotelId);
+    final existing = prefs.getStringList(key) ?? [];
+    final index = existing.indexWhere((l) => l.toLowerCase() == cleanOld.toLowerCase());
+    if (index != -1) {
+      existing[index] = cleanNew;
+      await prefs.setStringList(key, existing);
+    }
+  }
+
+  static Future<void> deleteExpenseCategory(
+    String hotelId,
+    String label,
+  ) async {
+    final cleanHotelId = hotelId.trim();
+    final cleanLabel = label.trim();
+    if (cleanHotelId.isEmpty || cleanLabel.isEmpty) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    final key = _key(cleanHotelId);
+    final existing = prefs.getStringList(key) ?? [];
+    existing.removeWhere((l) => l.toLowerCase() == cleanLabel.toLowerCase());
+    await prefs.setStringList(key, existing);
+  }
 }

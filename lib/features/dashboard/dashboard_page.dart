@@ -5,8 +5,11 @@ import 'dart:io';
 
 import '../../state/app_state.dart';
 import '../../core/localization/app_localizations.dart';
+import '../../core/models/entities.dart';
 import '../../providers/booking_providers.dart';
 import '../../core/theme/neo_brutalist_theme.dart';
+import '../../core/widgets/free_plan_usage_card.dart';
+import '../bookings/new_booking_gate.dart';
 
 class DashboardPage extends ConsumerWidget {
   const DashboardPage({super.key});
@@ -16,6 +19,12 @@ class DashboardPage extends ConsumerWidget {
     final l10n = context.l10n;
     final summaryAsync = ref.watch(dashboardProvider);
     final user = ref.watch(appStateProvider).user;
+    final bookings = ref.watch(bookingsProvider);
+    final showFirstBooking = user != null &&
+        !bookings.isLoading &&
+        bookings.asData?.value.isEmpty == true;
+    final rooms = showFirstBooking ? ref.watch(roomsProvider).asData?.value : null;
+    final firstRoomId = rooms?.length == 1 ? rooms!.single.id : null;
 
     return Scaffold(
       backgroundColor: NeoBrutalistTheme.cream,
@@ -28,18 +37,54 @@ class DashboardPage extends ConsumerWidget {
               children: [
                 // === HEADER ===
                 _buildHeader(user?.hotelName ?? 'BoutiFlow', l10n, logoUrl: user?.logoUrl),
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
+                const FreePlanUsageCard(),
+                const SizedBox(height: 16),
 
-                // === ADD BOOKING BUTTON ===
+                // === BOOKINGS LIST BUTTON ===
                 SizedBox(
                   width: double.infinity,
                   child: NeoButton(
-                    text: '+ ${l10n.t('addBooking')}',
-                    icon: Icons.add,
-                    onPressed: () => context.push('/bookings/add'),
+                    text: l10n.t('bookings'),
+                    icon: Icons.event_note_rounded,
+                    color: NeoBrutalistTheme.blue,
+                    onPressed: () => context.push('/bookings'),
                   ),
                 ),
+                const SizedBox(height: 12),
+
+                if (showFirstBooking)
+                  _FirstBookingCard(
+                    currencySymbol: getCurrencySymbol(user.currency),
+                    onAdd: () => openNewBookingForm(
+                      context,
+                      ref,
+                      extra: {'roomId': firstRoomId},
+                    ),
+                  )
+                else
+                  SizedBox(
+                    width: double.infinity,
+                    child: NeoButton(
+                      text: '+ ${l10n.t('addBooking')}',
+                      icon: Icons.add,
+                      onPressed: () => openNewBookingForm(context, ref),
+                    ),
+                  ),
                 const SizedBox(height: 24),
+
+                if (user != null) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: NeoButton(
+                      text: l10n.t('todayTasks'),
+                      icon: Icons.checklist_rounded,
+                      color: NeoBrutalistTheme.white,
+                      onPressed: () => context.push('/today-tasks'),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
 
                 // === STAT CARDS GRID ===
                 Row(
@@ -112,7 +157,7 @@ class DashboardPage extends ConsumerWidget {
                 // === UPCOMING BOOKINGS ===
                 _buildUpcomingSection(context, l10n, data),
 
-                const SizedBox(height: 100), // Bottom padding for nav bar
+                const SizedBox(height: 20), // Bottom breathing room
               ],
             ),
           ),
@@ -130,11 +175,33 @@ class DashboardPage extends ConsumerWidget {
             ),
           ),
           error: (err, _) => Center(
-            child: NeoCard(
-              color: NeoBrutalistTheme.red,
-              child: Text(
-                'Error: $err',
-                style: NeoBrutalistTheme.bodyLargeWhite,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: NeoCard(
+                color: NeoBrutalistTheme.white,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.cloud_off_rounded,
+                        size: 40, color: NeoBrutalistTheme.black),
+                    const SizedBox(height: 12),
+                    Text(
+                      l10n.t('uxLoadFailed'),
+                      textAlign: TextAlign.center,
+                      style: NeoBrutalistTheme.bodyLarge,
+                    ),
+                    const SizedBox(height: 16),
+                    NeoButton(
+                      text: l10n.t('uxRetry'),
+                      icon: Icons.refresh_rounded,
+                      onPressed: () {
+                        ref.invalidate(dashboardProvider);
+                        ref.invalidate(bookingsProvider);
+                        ref.invalidate(roomsProvider);
+                      },
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -152,7 +219,7 @@ class DashboardPage extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                l10n.upperText(hotelName),
+                hotelName,
                 style: NeoBrutalistTheme.headlineLarge,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -253,11 +320,25 @@ class DashboardPage extends ConsumerWidget {
         push: true, // non-tab: push so back button works
       ),
       _QuickAction(
-        icon: Icons.settings_rounded,
-        label: l10n.t('settings'),
-        color: NeoBrutalistTheme.grey,
-        route: '/settings',
-        push: false, // tab route
+        icon: Icons.room_service_rounded,
+        label: l10n.t('roomService'),
+        color: NeoBrutalistTheme.purple,
+        route: '/room-service',
+        push: true,
+      ),
+      _QuickAction(
+        icon: Icons.message_rounded,
+        label: l10n.t('messages'),
+        color: NeoBrutalistTheme.blue,
+        route: '/messages',
+        push: true,
+      ),
+      _QuickAction(
+        icon: Icons.analytics_rounded,
+        label: l10n.t('reports'),
+        color: NeoBrutalistTheme.green,
+        route: '/reports',
+        push: true,
       ),
     ];
 
@@ -310,7 +391,7 @@ class DashboardPage extends ConsumerWidget {
     final viewAllStyle = NeoBrutalistTheme.labelLarge.copyWith(fontSize: 12);
 
     final viewAllButton = GestureDetector(
-      onTap: () => context.go('/bookings'),
+      onTap: () => context.push('/bookings'),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
@@ -610,4 +691,84 @@ class _QuickAction {
     required this.route,
     this.push = false,
   });
+}
+
+
+
+class _FirstBookingCard extends StatelessWidget {
+  const _FirstBookingCard({
+    required this.currencySymbol,
+    required this.onAdd,
+  });
+
+  final String currencySymbol;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+
+    return NeoCard(
+      color: NeoBrutalistTheme.white,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.t('firstBookingTitle'), style: NeoBrutalistTheme.titleLarge),
+          const SizedBox(height: 6),
+          Text(l10n.t('firstBookingHint'), style: NeoBrutalistTheme.bodyMedium),
+          const SizedBox(height: 12),
+          Text(l10n.t('firstBookingExample'), style: NeoBrutalistTheme.titleMedium),
+          const SizedBox(height: 8),
+          Semantics(
+            label: '${l10n.t('checkIn')} 12, ${l10n.t('checkOut')} 15',
+            excludeSemantics: true,
+            child: Row(
+              children: [
+                for (var day = 12; day <= 16; day++)
+                  Expanded(
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 2),
+                      padding: const EdgeInsets.symmetric(vertical: 7),
+                      decoration: BoxDecoration(
+                        color: day < 15
+                            ? NeoBrutalistTheme.yellow
+                            : NeoBrutalistTheme.cream,
+                        border: Border.all(color: NeoBrutalistTheme.black),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text('$day', textAlign: TextAlign.center),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${l10n.t('checkIn')} 12 · ${l10n.t('checkOut')} 15',
+            style: NeoBrutalistTheme.bodyMedium,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${l10n.t('totalPrice')}: 450 $currencySymbol · '
+            '${l10n.t('paid')}: 100 $currencySymbol',
+            style: NeoBrutalistTheme.bodyMedium,
+          ),
+          Text(
+            '${l10n.t('remaining')}: 350 $currencySymbol',
+            style: NeoBrutalistTheme.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: NeoButton(
+              text: l10n.t('addBooking'),
+              icon: Icons.add,
+              onPressed: onAdd,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

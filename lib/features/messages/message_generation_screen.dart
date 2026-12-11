@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../core/models/entities.dart';
+import '../../core/services/review_service.dart';
 import '../../services/providers.dart';
 import '../../state/app_state.dart';
 
@@ -100,6 +101,7 @@ class _MessageGenerationScreenState
 
     if (await canLaunchUrl(url)) {
       await launchUrl(url, mode: LaunchMode.externalApplication);
+      await ReviewService.instance.notifyWhatsAppShared();
     } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -131,6 +133,7 @@ class _MessageGenerationScreenState
               const LinearProgressIndicator()
             else
               DropdownButtonFormField<String>(
+                dropdownColor: Colors.white,
                 decoration: InputDecoration(
                   labelText: l10n.t('selectGuest'),
                   border: const OutlineInputBorder(),

@@ -7,6 +7,8 @@ part 'booking_model.g.dart';
 enum BookingStatus {
   @JsonValue('confirmed')
   confirmed,
+  @JsonValue('reserved')
+  reserved,
   @JsonValue('pending')
   pending,
   @JsonValue('cancelled')

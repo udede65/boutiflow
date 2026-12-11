@@ -1,32 +1,41 @@
-# Privacy Policy for RoomPilot
+# Privacy Policy for BoutiFlow
 
-**Last Updated:** November 25, 2024
+**Last Updated:** June 19, 2026
 
 ## 1. Introduction
-RoomPilot ("we," "our," or "us") respects your privacy. This Privacy Policy explains how we collect, use, and protect your information when you use our mobile application (the "App").
 
-## 2. Data Collection & Storage
-**Local-First Architecture:**
-RoomPilot is designed as an offline-first application. By default, all data you enter (guest names, bookings, revenue) is stored **locally on your device**. We do not have access to this data.
+BoutiFlow respects your privacy. This policy explains how data is handled when
+you use the mobile application.
 
-**Cloud Backup (Premium):**
-If you subscribe to RoomPilot Premium and enable Cloud Backup, your data will be encrypted and synchronized with our secure cloud servers (powered by Supabase). This allows you to restore your data on other devices. You can delete this cloud data at any time via the App settings.
+## 2. Local and Cloud Data
 
-## 3. Information We Collect
-- **Account Information:** If you create an account for Cloud Backup, we collect your email address.
-- **Usage Data:** We may collect anonymous usage statistics (e.g., app crashes, feature usage) to improve the App.
-- **Payment Information:** All payments are processed by Apple (App Store) or Google (Play Store). We do not store your credit card details.
+BoutiFlow is designed as an offline-first application. Hotel details, rooms,
+reservations, guest records, payments, expenses, messages, and preferences are
+stored locally on your device by default.
 
-## 4. How We Use Your Information
-- To provide and maintain the App.
-- To sync your data across devices (if Premium).
-- To improve our services and fix bugs.
+Premium cloud features use Supabase for authentication, synchronization, and
+account data. Data sent to cloud services is transmitted over encrypted
+connections.
 
-## 5. Data Security
-We use industry-standard encryption to protect your data both in transit and at rest. However, no method of transmission over the internet is 100% secure.
+## 3. Service Providers
 
-## 6. Your Rights
-- **Access & Delete:** You have the right to access your data and request its deletion. Since most data is stored locally, you can simply delete the App to remove local data. For cloud data, use the "Delete Account" option in Settings.
+- **Supabase:** Authentication and optional cloud synchronization.
+- **RevenueCat and Apple:** Subscription status and App Store purchases.
+- **Google AdMob:** Advertising for eligible free-plan users. Depending on your
+  consent choices and platform settings, AdMob may process device identifiers,
+  IP address, diagnostics, and ad interaction data.
+- **Google ML Kit:** Optional on-device text recognition. Scanned document
+  processing is performed locally on the device.
 
-## 7. Contact Us
-If you have any questions about this Privacy Policy, please contact us at: support@roompilot.app
+We do not sell personal data.
+
+## 4. Your Choices and Rights
+
+You can review advertising consent choices from the app when privacy options
+are required. You can request deletion of your account and cloud-synced data
+from Settings > Legal & Support > Delete Account. Local-only data can be
+removed by deleting the app or clearing its local data.
+
+## 5. Contact
+
+For privacy questions, contact support@boutiflow.com.

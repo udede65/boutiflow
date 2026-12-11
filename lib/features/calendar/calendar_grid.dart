@@ -18,6 +18,11 @@ class CalendarGrid extends StatefulWidget {
     this.roomColumnWidth = 120,
     this.onBookingMove,
     this.onRoomTap,
+    this.onNewBooking,
+    this.onToggleMaintenance,
+    this.onQuickCheckIn,
+    this.onQuickCheckOut,
+    this.onShareBooking,
   });
 
   final List<Room> rooms;
@@ -29,6 +34,11 @@ class CalendarGrid extends StatefulWidget {
   final double roomColumnWidth;
   final Function(Booking, Room, DateTime)? onBookingMove;
   final Function(Room)? onRoomTap;
+  final void Function(Room room, DateTime date)? onNewBooking;
+  final void Function(Room room)? onToggleMaintenance;
+  final void Function(Booking booking)? onQuickCheckIn;
+  final void Function(Booking booking)? onQuickCheckOut;
+  final void Function(Booking booking)? onShareBooking;
 
   @override
   State<CalendarGrid> createState() => _CalendarGridState();
@@ -99,12 +109,11 @@ class _CalendarGridState extends State<CalendarGrid> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final borderColor = NeoBrutalistTheme.black.withOpacity(0.2);
+    final borderColor = NeoBrutalistTheme.black;
     final bgSurface = Colors.transparent;
     final textPrimary = NeoBrutalistTheme.black;
     final textSecondary = NeoBrutalistTheme.black.withOpacity(0.7);
     final textMuted = NeoBrutalistTheme.black.withOpacity(0.5);
-    const primary = Color(0xFF2560E9);
 
     return Column(
       children: [
@@ -116,20 +125,17 @@ class _CalendarGridState extends State<CalendarGrid> {
               // Top Left Corner (Fixed)
               Container(
                 width: widget.roomColumnWidth,
-                decoration: BoxDecoration(
+                decoration: const BoxDecoration(
                   border: Border(
-                    bottom: BorderSide(color: borderColor),
-                    right: BorderSide(color: borderColor),
+                    bottom: BorderSide(color: NeoBrutalistTheme.black, width: 1.5),
+                    right: BorderSide(color: NeoBrutalistTheme.black, width: 1.5),
                   ),
-                  color: bgSurface,
+                  color: NeoBrutalistTheme.cream,
                 ),
                 alignment: Alignment.center,
                 child: Text(
-                  l10n.t('rooms'),
-                  style: GoogleFonts.inter(
-                    fontWeight: FontWeight.w700,
-                    color: textSecondary,
-                  ),
+                  l10n.t('rooms').toUpperCase(),
+                  style: NeoBrutalistTheme.labelLarge.copyWith(fontSize: 12),
                 ),
               ),
               // Dates Header (Scrolls Horizontally)
@@ -146,33 +152,47 @@ class _CalendarGridState extends State<CalendarGrid> {
                         width: widget.cellWidth,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color:
-                              isToday ? primary.withOpacity(0.15) : bgSurface,
-                          border: Border(
-                            bottom: BorderSide(color: borderColor),
-                            right: BorderSide(color: borderColor),
+                          color: isToday
+                              ? NeoBrutalistTheme.orange.withOpacity(0.05)
+                              : (isWeekend
+                                  ? NeoBrutalistTheme.yellow.withOpacity(0.02)
+                                  : bgSurface),
+                          border: const Border(
+                            bottom: BorderSide(color: NeoBrutalistTheme.black, width: 1.5),
+                            right: BorderSide(color: NeoBrutalistTheme.black, width: 1.5),
                           ),
                         ),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Text(
-                              '${date.day}',
-                              style: GoogleFonts.inter(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 16,
-                                color: isToday ? primary : textPrimary,
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: isToday
+                                  ? BoxDecoration(
+                                      color: NeoBrutalistTheme.orange,
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(color: NeoBrutalistTheme.black, width: 1.5),
+                                      boxShadow: NeoBrutalistTheme.brutalistShadowSmall,
+                                    )
+                                  : null,
+                              child: Text(
+                                '${date.day}',
+                                style: NeoBrutalistTheme.titleMedium.copyWith(
+                                  fontSize: 14,
+                                  color: isToday ? NeoBrutalistTheme.white : textPrimary,
+                                  height: 1.1,
+                                ),
                               ),
                             ),
+                            const SizedBox(height: 2),
                             Text(
                               _weekdayName(context, date),
-                              style: GoogleFonts.inter(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
+                              style: NeoBrutalistTheme.labelSmall.copyWith(
+                                fontSize: 10,
                                 color: isToday
-                                    ? primary
+                                    ? NeoBrutalistTheme.orange
                                     : (isWeekend
-                                        ? Colors.redAccent
+                                        ? NeoBrutalistTheme.red
                                         : textSecondary),
                               ),
                             ),
@@ -208,42 +228,68 @@ class _CalendarGridState extends State<CalendarGrid> {
                                   alignment: Alignment.centerLeft,
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 12),
-                                  decoration: BoxDecoration(
+                                  decoration: const BoxDecoration(
+                                    color: NeoBrutalistTheme.white,
                                     border: Border(
-                                      bottom: BorderSide(color: borderColor),
-                                      right: BorderSide(color: borderColor),
+                                      bottom: BorderSide(
+                                          color: NeoBrutalistTheme.black,
+                                          width: 1.5),
+                                      right: BorderSide(
+                                          color: NeoBrutalistTheme.black,
+                                          width: 1.5),
                                     ),
-                                    color: bgSurface,
                                   ),
                                   child: Column(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Text(
-                                        room.name,
-                                        style: GoogleFonts.inter(
-                                          fontWeight: FontWeight.w600,
-                                          color: textPrimary,
-                                          fontSize: 13,
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
+                                      Row(
+                                        children: [
+                                          if (room.status ==
+                                              RoomStatus.maintenance) ...[
+                                            Tooltip(
+                                              message: l10n.t('maintenance'),
+                                              child: const Icon(
+                                                Icons.build_rounded,
+                                                size: 12,
+                                                color: NeoBrutalistTheme.red,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                          ],
+                                          Flexible(
+                                            child: Text(
+                                              room.name,
+                                              style: NeoBrutalistTheme
+                                                  .titleMedium
+                                                  .copyWith(
+                                                fontSize: 13,
+                                                height: 1.1,
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                      if (room.type != null)
+                                      if (room.type != null) ...[
+                                        const SizedBox(height: 2),
                                         Text(
                                           room.type!.name,
-                                          style: GoogleFonts.inter(
-                                            color: textMuted,
-                                            fontSize: 10,
+                                          style: NeoBrutalistTheme.bodySmall
+                                              .copyWith(
+                                            color: NeoBrutalistTheme.grey,
+                                            fontSize: 9,
                                           ),
                                           overflow: TextOverflow.ellipsis,
                                         ),
+                                      ],
                                     ],
                                   ),
                                 ),
                               ))
                           .toList(),
-                      const SizedBox(height: 100), // Bottom padding for nav bar
+                      const SizedBox(height: 16), // Bottom breathing room
                     ],
                   ),
                 ),
@@ -311,15 +357,17 @@ class _CalendarGridState extends State<CalendarGrid> {
                                         height: widget.cellHeight,
                                         decoration: BoxDecoration(
                                           color: isHovered
-                                              ? primary.withOpacity(0.1)
+                                              ? NeoBrutalistTheme.blue.withOpacity(0.1)
                                               : (isWeekend
-                                                  ? bgSurface
+                                                  ? NeoBrutalistTheme.yellow.withOpacity(0.04)
                                                   : Colors.transparent),
-                                          border: Border(
-                                            bottom:
-                                                BorderSide(color: borderColor),
-                                            right:
-                                                BorderSide(color: borderColor),
+                                          border: const Border(
+                                            bottom: BorderSide(
+                                                color: NeoBrutalistTheme.black,
+                                                width: 1.5),
+                                            right: BorderSide(
+                                                color: NeoBrutalistTheme.black,
+                                                width: 1.5),
                                           ),
                                         ),
                                         child: booking != null
@@ -334,7 +382,7 @@ class _CalendarGridState extends State<CalendarGrid> {
                           );
                         }).toList(),
                         const SizedBox(
-                            height: 100), // Bottom padding for nav bar
+                            height: 16), // Bottom breathing room
                       ],
                     ),
                   ),
@@ -351,17 +399,17 @@ class _CalendarGridState extends State<CalendarGrid> {
     Color color;
     switch (booking.status) {
       case BookingStatus.checkedIn:
-        color = Colors.blue;
+        color = NeoBrutalistTheme.green;
         break;
       case BookingStatus.checkedOut:
-        color = Colors.grey;
+        color = NeoBrutalistTheme.grey;
         break;
       case BookingStatus.cancelled:
-        color = Colors.red;
+        color = NeoBrutalistTheme.red;
         break;
       case BookingStatus.reserved:
       default:
-        color = const Color(0xFFFFC107); // Gold
+        color = NeoBrutalistTheme.yellow;
     }
 
     return Draggable<Booking>(
@@ -369,56 +417,85 @@ class _CalendarGridState extends State<CalendarGrid> {
       feedback: Material(
         color: Colors.transparent,
         child: Container(
-          width: widget.cellWidth,
-          height: widget.cellHeight,
-          color: color.withOpacity(0.8),
+          width: widget.cellWidth - 8,
+          height: widget.cellHeight - 8,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: NeoBrutalistTheme.black, width: 2),
+            boxShadow: const [
+              BoxShadow(
+                color: NeoBrutalistTheme.black,
+                offset: Offset(2, 2),
+                blurRadius: 0,
+              ),
+            ],
+          ),
           alignment: Alignment.center,
-          child: Text(
-            booking.guest.name,
-            style: const TextStyle(
-                color: Colors.black, fontWeight: FontWeight.bold),
+          child: Padding(
+            padding: const EdgeInsets.all(4.0),
+            child: Text(
+              booking.guest.name,
+              style: NeoBrutalistTheme.titleMedium.copyWith(fontSize: 11),
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ),
       ),
       childWhenDragging: Container(
-        color: color.withOpacity(0.3),
+        margin: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.2),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: NeoBrutalistTheme.black.withOpacity(0.3),
+            width: 2,
+          ),
+        ),
       ),
       child: Container(
-        margin: const EdgeInsets.all(2),
+        margin: const EdgeInsets.all(3),
         decoration: BoxDecoration(
-          color: color.withOpacity(0.8),
-          borderRadius: BorderRadius.circular(4),
+          color: color,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: NeoBrutalistTheme.black, width: 2),
+          boxShadow: const [
+            BoxShadow(
+              color: NeoBrutalistTheme.black,
+              offset: Offset(2, 2),
+              blurRadius: 0,
+            ),
+          ],
         ),
-        padding: const EdgeInsets.all(4),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(
               booking.guest.name,
-              style: GoogleFonts.inter(
-                color: Colors.black87,
-                fontWeight: FontWeight.bold,
-                fontSize: 11,
+              style: NeoBrutalistTheme.titleMedium.copyWith(
+                fontSize: 10,
+                height: 1.1,
               ),
               overflow: TextOverflow.ellipsis,
             ),
+            const SizedBox(height: 2),
             if (booking.isHourly)
               Text(
                 '${booking.checkIn.hour.toString().padLeft(2, '0')}:${booking.checkIn.minute.toString().padLeft(2, '0')} - ${booking.checkOut.hour.toString().padLeft(2, '0')}:${booking.checkOut.minute.toString().padLeft(2, '0')}',
-                style: GoogleFonts.inter(
-                  color: Colors.black54,
-                  fontSize: 8,
-                  fontWeight: FontWeight.w600,
+                style: NeoBrutalistTheme.labelSmall.copyWith(
+                  fontSize: 7,
+                  color: NeoBrutalistTheme.black.withOpacity(0.8),
                 ),
                 overflow: TextOverflow.ellipsis,
-              ),
-            if (booking.priceTotal != null)
+              )
+            else if (booking.priceTotal != null)
               Text(
                 '${booking.priceTotal!.toStringAsFixed(0)} ${widget.currencySymbol}',
-                style: GoogleFonts.inter(
-                  color: Colors.black54,
+                style: NeoBrutalistTheme.bodySmall.copyWith(
                   fontSize: 9,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
           ],
@@ -451,9 +528,11 @@ class _CalendarGridState extends State<CalendarGrid> {
     final l10n = context.l10n;
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF1E293B),
+      backgroundColor: NeoBrutalistTheme.cream,
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        side: BorderSide(color: NeoBrutalistTheme.black, width: 3),
+      ),
       builder: (context) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -462,31 +541,44 @@ class _CalendarGridState extends State<CalendarGrid> {
               padding: const EdgeInsets.all(16.0),
               child: Text(
                 '${room.name} - ${_formatDate(context, date)}',
-                style: GoogleFonts.inter(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold),
+                style: NeoBrutalistTheme.titleLarge,
               ),
             ),
             ListTile(
-              leading: const Icon(Icons.add_circle, color: Color(0xFFFFC107)),
+              leading: const Icon(Icons.add_circle, color: NeoBrutalistTheme.green),
               title: Text(l10n.t('newBooking'),
-                  style: GoogleFonts.inter(color: Colors.white)),
+                  style: NeoBrutalistTheme.bodyLarge),
               onTap: () {
                 Navigator.pop(context);
-                context.push('/bookings/add',
-                    extra: {'roomId': room.id, 'date': date});
+                final onNewBooking = widget.onNewBooking;
+                if (onNewBooking != null) {
+                  onNewBooking(room, date);
+                } else {
+                  context.push('/bookings/add',
+                      extra: {'roomId': room.id, 'date': date});
+                }
               },
             ),
-            ListTile(
-              leading: const Icon(Icons.block, color: Colors.redAccent),
-              title: Text(l10n.t('markMaintenance'),
-                  style: GoogleFonts.inter(color: Colors.white)),
-              onTap: () {
-                Navigator.pop(context);
-                // TODO: Implement maintenance block
-              },
-            ),
+            if (widget.onToggleMaintenance != null)
+              ListTile(
+                leading: Icon(
+                  room.status == RoomStatus.maintenance
+                      ? Icons.check_circle_outline
+                      : Icons.block,
+                  color: room.status == RoomStatus.maintenance
+                      ? NeoBrutalistTheme.green
+                      : NeoBrutalistTheme.red,
+                ),
+                title: Text(
+                    l10n.t(room.status == RoomStatus.maintenance
+                        ? 'uxEndMaintenance'
+                        : 'markMaintenance'),
+                    style: NeoBrutalistTheme.bodyLarge),
+                onTap: () {
+                  Navigator.pop(context);
+                  widget.onToggleMaintenance!(room);
+                },
+              ),
             const SizedBox(height: 16),
           ],
         ),
@@ -498,9 +590,11 @@ class _CalendarGridState extends State<CalendarGrid> {
     final l10n = context.l10n;
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF1E293B),
+      backgroundColor: NeoBrutalistTheme.cream,
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        side: BorderSide(color: NeoBrutalistTheme.black, width: 3),
+      ),
       builder: (context) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -508,56 +602,59 @@ class _CalendarGridState extends State<CalendarGrid> {
             Padding(
               padding: const EdgeInsets.all(16.0),
               child: Text(
-                booking.guest.name,
-                style: GoogleFonts.inter(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold),
+                booking.holdUntil == null
+                    ? booking.guest.name
+                    : '${booking.guest.name} · ${l10n.t(booking.holdUntil!.isAfter(DateTime.now()) ? 'bookingHoldUntil' : 'holdExpired')}',
+                style: NeoBrutalistTheme.titleLarge,
               ),
             ),
             ListTile(
-              leading: const Icon(Icons.edit, color: Colors.blue),
+              leading: const Icon(Icons.edit, color: NeoBrutalistTheme.blue),
               title: Text(l10n.t('editBookingTitle'),
-                  style: GoogleFonts.inter(color: Colors.white)),
+                  style: NeoBrutalistTheme.bodyLarge),
               subtitle: Text(
                   booking.isHourly
                       ? '${_formatDate(context, booking.checkIn)} • ${booking.checkIn.hour.toString().padLeft(2, '0')}:${booking.checkIn.minute.toString().padLeft(2, '0')} - ${booking.checkOut.hour.toString().padLeft(2, '0')}:${booking.checkOut.minute.toString().padLeft(2, '0')}'
                       : '${_formatDate(context, booking.checkIn)} - ${_formatDate(context, booking.checkOut)}',
-                  style: GoogleFonts.inter(color: Colors.white54)),
+                  style: NeoBrutalistTheme.bodyMedium.copyWith(color: NeoBrutalistTheme.grey)),
               onTap: () {
                 Navigator.pop(context);
                 context.push('/bookings/${booking.id}');
               },
             ),
-            if (booking.status == BookingStatus.reserved)
+            if (booking.status == BookingStatus.reserved &&
+                booking.holdUntil == null &&
+                widget.onQuickCheckIn != null)
               ListTile(
-                leading: const Icon(Icons.login, color: Colors.green),
+                leading: const Icon(Icons.login, color: NeoBrutalistTheme.green),
                 title: Text(l10n.t('checkIn'),
-                    style: GoogleFonts.inter(color: Colors.white)),
+                    style: NeoBrutalistTheme.bodyLarge),
                 onTap: () {
                   Navigator.pop(context);
-                  // TODO: Quick Check-in
+                  widget.onQuickCheckIn!(booking);
                 },
               ),
-            if (booking.status == BookingStatus.checkedIn)
+            if (booking.status == BookingStatus.checkedIn &&
+                widget.onQuickCheckOut != null)
               ListTile(
-                leading: const Icon(Icons.logout, color: Colors.orange),
+                leading: const Icon(Icons.logout, color: NeoBrutalistTheme.orange),
                 title: Text(l10n.t('checkOut'),
-                    style: GoogleFonts.inter(color: Colors.white)),
+                    style: NeoBrutalistTheme.bodyLarge),
                 onTap: () {
                   Navigator.pop(context);
-                  // TODO: Quick Check-out
+                  widget.onQuickCheckOut!(booking);
                 },
               ),
-            ListTile(
-              leading: const Icon(Icons.share, color: Colors.white70),
-              title: Text(l10n.t('shareViaWhatsapp'),
-                  style: GoogleFonts.inter(color: Colors.white)),
-              onTap: () {
-                Navigator.pop(context);
-                // TODO: WhatsApp share
-              },
-            ),
+            if (widget.onShareBooking != null)
+              ListTile(
+                leading: const Icon(Icons.share, color: NeoBrutalistTheme.grey),
+                title: Text(l10n.t('shareViaWhatsapp'),
+                    style: NeoBrutalistTheme.bodyLarge),
+                onTap: () {
+                  Navigator.pop(context);
+                  widget.onShareBooking!(booking);
+                },
+              ),
             const SizedBox(height: 16),
           ],
         ),

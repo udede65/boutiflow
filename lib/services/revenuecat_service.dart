@@ -84,8 +84,15 @@ class RevenueCatService {
   }
 
   Future<bool> hasProAccess() async {
+    final remoteAccess = await fetchProAccess();
+    return remoteAccess ?? _readLocalProFlag();
+  }
+
+  /// Returns a definitive RevenueCat result, or null when it cannot be
+  /// verified. Callers can preserve the local plan on null.
+  Future<bool?> fetchProAccess() async {
     if (!isConfigured) {
-      return _readLocalProFlag();
+      return null;
     }
 
     try {
@@ -95,8 +102,8 @@ class RevenueCatService {
       await _writeLocalProFlag(hasPro);
       return hasPro;
     } catch (e) {
-      debugPrint('[RevenueCat] hasProAccess failed: $e');
-      return _readLocalProFlag();
+      debugPrint('[RevenueCat] fetchProAccess failed: $e');
+      return null;
     }
   }
 
@@ -183,14 +190,7 @@ class RevenueCatService {
   }
 
   bool _hasActivePremiumAccess(CustomerInfo customerInfo) {
-    if (customerInfo.entitlements.all.isEmpty) return false;
-
-    final entitlement = customerInfo.entitlements.all[_entitlementId];
-    if (entitlement != null && entitlement.isActive) {
-      return true;
-    }
-
-    return customerInfo.entitlements.active.isNotEmpty;
+    return hasActiveRevenueCatEntitlement(customerInfo, _entitlementId);
   }
 
   Future<bool> _readLocalProFlag() async {
@@ -202,6 +202,15 @@ class RevenueCatService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_localProKey, hasPro);
   }
+}
+
+bool hasActiveRevenueCatEntitlement(
+  CustomerInfo customerInfo,
+  String entitlementId,
+) {
+  final normalizedId = entitlementId.trim();
+  if (normalizedId.isEmpty) return false;
+  return customerInfo.entitlements.all[normalizedId]?.isActive ?? false;
 }
 
 class AppPurchaseResult {

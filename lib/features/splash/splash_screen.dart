@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/localization/language_preferences.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../core/models/entities.dart';
+import '../../core/services/plan_limits.dart';
 import '../../core/theme/neo_brutalist_theme.dart';
 import '../../services/boutiflow_service.dart';
 import '../../services/notification_plan.dart';
@@ -46,43 +48,87 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     );
 
     _controller.forward();
-    _initializeAndNavigate();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _initializeAndNavigate();
+    });
   }
 
   Future<void> _initializeAndNavigate() async {
-    await Future.delayed(const Duration(milliseconds: 1500));
-    if (!mounted) return;
+    debugPrint('[Startup] _initializeAndNavigate started');
 
+    // Initialize notifications asynchronously in the background so it cannot block startup
+    unawaited(Future(() async {
+      try {
+        debugPrint('[Startup] Initializing notifications...');
+        await notificationServiceProvider.init();
+        debugPrint('[Startup] Requesting notification permissions...');
+        await notificationServiceProvider.requestPermissions();
+        debugPrint('[Startup] Notifications initialized successfully');
+      } catch (e) {
+        debugPrint('[Startup] Notification initialization failed: $e');
+      }
+    }));
+
+    debugPrint('[Startup] Waiting for delay...');
+    await Future.delayed(const Duration(milliseconds: 1500));
+    if (!mounted) {
+      debugPrint('[Startup] Widget unmounted during delay, exiting');
+      return;
+    }
+
+    debugPrint('[Startup] Loading SharedPreferences...');
     final prefs = await SharedPreferences.getInstance();
     final hasSeenOnboarding = prefs.getBool('has_seen_onboarding') ?? false;
+    debugPrint('[Startup] hasSeenOnboarding: $hasSeenOnboarding');
+    
     final savedLanguage = await LanguagePreferences.loadSelectedLanguage();
+    debugPrint('[Startup] savedLanguage: $savedLanguage');
     if (savedLanguage != null) {
       ref.read(appStateProvider.notifier).setLanguage(savedLanguage);
     }
 
-    // Try to load existing user from database
+    debugPrint('[Startup] Checking active session...');
+    // Try to load existing user from database if there is an active session
     final service = ref.read(boutiFlowServiceProvider);
-    final existingUser = await service.getLoggedInUser();
+    final hasSession = await ref.read(supabaseAuthServiceProvider).hasActiveSession();
+    debugPrint('[Startup] hasSession: $hasSession');
+    
+    final existingUser = hasSession ? await service.getLoggedInUser() : null;
+    debugPrint('[Startup] existingUser: ${existingUser?.displayName ?? 'null'}');
+    
     final startupRoute = resolveStartupRoute(
       hasLocalUser: existingUser != null,
       hasSeenOnboarding: hasSeenOnboarding,
       hasSelectedLanguage: ref.read(appStateProvider).selectedLocale != null,
     );
+    debugPrint('[Startup] Resolved startupRoute: $startupRoute');
 
     if (existingUser != null) {
-      // User exists in DB - restore session and go to dashboard
+      debugPrint('[Startup] Restoring session...');
       ref
           .read(appStateProvider.notifier)
           .restoreSession(existingUser, preferredLanguageCode: savedLanguage);
-      await _refreshLocalNotifications(service, existingUser);
+      
+      // Refresh local notifications in background
+      unawaited(Future(() async {
+        try {
+          debugPrint('[Startup] Refreshing notifications in background...');
+          await _refreshLocalNotifications(service, existingUser);
+          debugPrint('[Startup] Notifications refreshed');
+        } catch (e) {
+          debugPrint('[Startup] Notification refresh failed: $e');
+        }
+      }));
 
       if (mounted) {
+        debugPrint('[Startup] Navigating to: $startupRoute');
         context.go(startupRoute);
       }
       return;
     }
 
     if (mounted) {
+      debugPrint('[Startup] Navigating to: $startupRoute');
       context.go(startupRoute);
     }
   }
@@ -103,8 +149,14 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             preferences.dailyBookingNotificationsEnabled,
         backupRemindersEnabled: preferences.backupRemindersEnabled,
         lastBackupAt: preferences.lastBackupAt,
+        isPremium: PlanLimits.isPremium(user.plan),
       );
       await notificationServiceProvider.refreshScheduledNotifications(plan);
+      for (final booking in bookings) {
+        if (booking.holdUntil != null || booking.paymentDueAt != null) {
+          await service.scheduleBookingNotifications(booking.id);
+        }
+      }
     } catch (e) {
       debugPrint('Notification refresh failed: $e');
     }
