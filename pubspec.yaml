@@ -2,7 +2,7 @@ name: roompilot_flutter
 description: "RoomPilot mobile-first Flutter client consuming Next.js API."
 publish_to: 'none'
 
-version: 1.1.3+18
+version: 1.1.4+19
 
 environment:
   sdk: ">=3.5.0 <4.0.0"

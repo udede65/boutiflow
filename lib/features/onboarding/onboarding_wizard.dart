@@ -31,6 +31,7 @@ class _OnboardingWizardState extends ConsumerState<OnboardingWizard> {
   String _checkOutHour = '11:00';
   double _defaultRoomPrice = 100.0;
   int _roomCount = 1;
+  bool _showHotelNameError = false;
 
   String _roomStepDescription(String lang, bool isPremium) {
     if (isPremium) {
@@ -103,6 +104,12 @@ class _OnboardingWizardState extends ConsumerState<OnboardingWizard> {
   }
 
   void _nextPage() {
+    // The business name is the only required field: it is printed on
+    // invoices and inserted into guest messages ({{hotel_name}}).
+    if (_currentPage == 0 && _hotelNameController.text.trim().isEmpty) {
+      setState(() => _showHotelNameError = true);
+      return;
+    }
     if (_currentPage < 2) {
       _pageController.nextPage(
         duration: const Duration(milliseconds: 300),
@@ -324,9 +331,18 @@ class _OnboardingWizardState extends ConsumerState<OnboardingWizard> {
               child: Column(
                 children: [
                   TextField(
+                    key: const Key('onboardingHotelName'),
                     controller: _hotelNameController,
                     style: NeoBrutalistTheme.bodyLarge,
+                    textCapitalization: TextCapitalization.words,
+                    onChanged: (_) {
+                      if (_showHotelNameError) {
+                        setState(() => _showHotelNameError = false);
+                      }
+                    },
                     decoration: InputDecoration(
+                      errorText:
+                          _showHotelNameError ? l10n.t('nameRequired') : null,
                       labelText: l10n.t('hotelName'),
                       labelStyle: NeoBrutalistTheme.bodyMedium,
                       border: OutlineInputBorder(

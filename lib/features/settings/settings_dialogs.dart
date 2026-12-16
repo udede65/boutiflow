@@ -18,6 +18,12 @@ String? backupImportMessage(AppLocalizations l10n, BackupImportResult result) {
     case BackupImportStatus.unsupportedVersion:
       return l10n.t('secRestoreUnsupportedVersion');
     case BackupImportStatus.exceedsFreePlan:
+      if (PlanLimits.freeHasUnlimitedBookings) {
+        return l10n.tf('secRestoreExceedsFreeRooms', {
+          'rooms': result.roomCount,
+          'maxRooms': PlanLimits.freeMaxRooms,
+        });
+      }
       return l10n.tf('secRestoreExceedsFreePlan', {
         'rooms': result.roomCount,
         'bookings': result.bookingCount,

@@ -2,11 +2,14 @@ import '../models/entities.dart';
 
 /// Centralized plan capabilities for Free vs Premium tiers.
 class PlanLimits {
-  // Free tier limits
+  // Free tier limits. Bookings are unlimited on the free plan (since 1.1.4)
+  // so owners can run their first two units for real and build the habit;
+  // the upgrade trigger is adding a third unit or needing sync/backup.
   static const int freeMaxRooms = 2;
-  static const int freeMaxBookingsTotal = 7;
+  static const int freeMaxBookingsTotal = 999999;
+  static const bool freeHasUnlimitedBookings = true;
   static const int freeMaxTemplates = 3;
-  static const int freeMaxCalendarDays = 7;
+  static const int freeMaxCalendarDays = 30;
 
   // Premium tier limits
   static const int proMaxRooms = 999999;

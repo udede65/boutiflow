@@ -12,6 +12,8 @@ import '../bookings/data/models/room_model.dart';
 import '../bookings/data/models/booking_model.dart';
 import '../bookings/presentation/providers/room_providers.dart';
 import '../bookings/presentation/providers/booking_providers.dart';
+import '../../core/widgets/share_text.dart';
+import 'cleaning_list_text.dart';
 
 class HousekeepingPage extends ConsumerStatefulWidget {
   const HousekeepingPage({super.key});
@@ -54,9 +56,36 @@ class _HousekeepingPageState extends ConsumerState<HousekeepingPage> {
                     ),
                   ),
                   const SizedBox(width: 16),
-                  Text(
-                    l10n.t('housekeeping').toUpperCase(),
-                    style: NeoBrutalistTheme.headlineLarge,
+                  Expanded(
+                    child: Text(
+                      l10n.t('housekeeping').toUpperCase(),
+                      style: NeoBrutalistTheme.headlineLarge,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Builder(
+                    builder: (buttonContext) => Tooltip(
+                      message: l10n.t('shareCleaningList'),
+                      child: Semantics(
+                        button: true,
+                        label: l10n.t('shareCleaningList'),
+                        child: GestureDetector(
+                          key: const Key('shareCleaningListButton'),
+                          onTap: () => _shareCleaningList(buttonContext),
+                          child: Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: NeoBrutalistTheme.green,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                  color: NeoBrutalistTheme.black, width: 2),
+                            ),
+                            child: const Icon(Icons.ios_share_rounded,
+                                size: 20, color: NeoBrutalistTheme.black),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -205,6 +234,19 @@ class _HousekeepingPageState extends ConsumerState<HousekeepingPage> {
         ),
       ),
     );
+  }
+
+  Future<void> _shareCleaningList(BuildContext buttonContext) async {
+    final rooms = ref.read(roomListProvider).value ?? const <RoomModel>[];
+    final bookings =
+        ref.read(bookingListProvider).value ?? const <BookingModel>[];
+    final text = buildCleaningListText(
+      l10n: context.l10n,
+      rooms: rooms,
+      bookings: bookings,
+      now: DateTime.now(),
+    );
+    await shareText(buttonContext, text);
   }
 
   bool _isRoomOccupied(RoomModel room, List<BookingModel> bookings) {

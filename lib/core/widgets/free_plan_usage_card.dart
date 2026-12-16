@@ -9,8 +9,9 @@ import '../models/entities.dart';
 import '../services/plan_limits.dart';
 import '../theme/neo_brutalist_theme.dart';
 
-/// "X of 7 bookings left · Y of 2 rooms left" for free users. Hidden for
-/// premium users and while counts are loading. Tapping opens the paywall.
+/// "Y of 2 rooms left" (plus bookings left when bookings are capped) for free
+/// users. Hidden for premium users and while counts are loading. Tapping opens
+/// the paywall.
 class FreePlanUsageCard extends ConsumerWidget {
   const FreePlanUsageCard({super.key});
 
@@ -25,7 +26,8 @@ class FreePlanUsageCard extends ConsumerWidget {
     final l10n = context.l10n;
     final bookingsLeft = PlanLimits.remainingBookings(plan, bookings.length);
     final roomsLeft = PlanLimits.remainingRooms(plan, rooms.length);
-    final low = bookingsLeft <= 2 || roomsLeft == 0;
+    final low = (!PlanLimits.freeHasUnlimitedBookings && bookingsLeft <= 2) ||
+        roomsLeft == 0;
 
     return Semantics(
       button: true,
@@ -74,10 +76,11 @@ String freePlanUsageLabel(
   int roomCount,
 ) {
   return [
-    l10n.tf('uxBookingsLeft', {
-      'left': PlanLimits.remainingBookings(plan, bookingCount),
-      'max': PlanLimits.freeMaxBookingsTotal,
-    }),
+    if (!PlanLimits.freeHasUnlimitedBookings)
+      l10n.tf('uxBookingsLeft', {
+        'left': PlanLimits.remainingBookings(plan, bookingCount),
+        'max': PlanLimits.freeMaxBookingsTotal,
+      }),
     l10n.tf('uxRoomsLeft', {
       'left': PlanLimits.remainingRooms(plan, roomCount),
       'max': PlanLimits.freeMaxRooms,

@@ -98,9 +98,10 @@ Widget _app({required PlanType plan, required int bookings, int rooms = 1}) {
 
 void main() {
   group('plan limits', () {
-    test('free plan allows 7 bookings and 2 rooms', () {
+    test('free plan allows unlimited bookings and 2 rooms', () {
       expect(canStartNewBooking(PlanType.free, 6), isTrue);
-      expect(canStartNewBooking(PlanType.free, 7), isFalse);
+      expect(canStartNewBooking(PlanType.free, 7), isTrue);
+      expect(canStartNewBooking(PlanType.free, 5000), isTrue);
       expect(canStartNewRoom(PlanType.free, 1), isTrue);
       expect(canStartNewRoom(PlanType.free, 2), isFalse);
       expect(canStartNewBooking(PlanType.premium, 500), isTrue);
@@ -108,17 +109,21 @@ void main() {
     });
 
     test('remaining counters never go negative', () {
-      expect(PlanLimits.remainingBookings(PlanType.free, 0), 7);
-      expect(PlanLimits.remainingBookings(PlanType.free, 5), 2);
-      expect(PlanLimits.remainingBookings(PlanType.free, 12), 0);
+      expect(PlanLimits.remainingBookings(PlanType.free, 12),
+          greaterThan(1000));
       expect(PlanLimits.remainingRooms(PlanType.free, 1), 1);
       expect(PlanLimits.remainingRooms(PlanType.free, 3), 0);
     });
 
-    test('usage label shows bookings and rooms left', () {
+    test('usage label shows only rooms left while bookings are unlimited', () {
       final label =
           freePlanUsageLabel(AppLocalizations(const Locale('en')), PlanType.free, 5, 1);
-      expect(label, '2 of 7 bookings left · 1 of 2 rooms left');
+      expect(label, '1 of 2 rooms left');
+    });
+
+    test('free plan can open the month calendar view', () {
+      expect(PlanLimits.canUseCalendarRange(PlanType.free, 30), isTrue);
+      expect(PlanLimits.canUseCalendarRange(PlanType.free, 90), isFalse);
     });
 
     test('housekeeping add room enforces the room limit', () {
@@ -134,21 +139,20 @@ void main() {
         (tester) async {
       await tester.pumpWidget(_app(plan: PlanType.free, bookings: 6));
       await tester.pumpAndSettle();
-      expect(find.text('Free plan: 1 of 7 bookings left · 1 of 2 rooms left'),
-          findsOneWidget);
+      expect(find.text('Free plan: 1 of 2 rooms left'), findsOneWidget);
       await tester.tap(find.text('new booking'));
       await tester.pumpAndSettle();
       expect(find.text('BOOKING FORM'), findsOneWidget);
     });
 
-    testWidgets('routes to the paywall before the form when the limit is hit',
+    testWidgets('free plan keeps opening the form after many bookings',
         (tester) async {
-      await tester.pumpWidget(_app(plan: PlanType.free, bookings: 7));
+      await tester.pumpWidget(_app(plan: PlanType.free, bookings: 40));
       await tester.pumpAndSettle();
       await tester.tap(find.text('new booking'));
       await tester.pumpAndSettle();
-      expect(find.text('BOOKING FORM'), findsNothing);
-      expect(find.text('PAYWALL'), findsOneWidget);
+      expect(find.text('BOOKING FORM'), findsOneWidget);
+      expect(find.text('PAYWALL'), findsNothing);
     });
 
     testWidgets('premium users skip the limit and the usage card',

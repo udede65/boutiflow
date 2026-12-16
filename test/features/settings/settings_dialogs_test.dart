@@ -49,7 +49,7 @@ void main() {
       }
     });
 
-    test('free plan refusal explains the counts and the limits', () {
+    test('free plan refusal explains the room count and limit', () {
       final message = backupImportMessage(
         en,
         const BackupImportResult(
@@ -59,7 +59,10 @@ void main() {
         ),
       )!;
       expect(message, contains('5 rooms'));
-      expect(message, contains('12 bookings'));
+      expect(message, contains('(2)'));
+      // Bookings are unlimited on the free plan, so they are not a reason
+      // to refuse the restore and are not mentioned.
+      expect(message, isNot(contains('bookings')));
       expect(message, contains('Nothing was imported'));
     });
   });

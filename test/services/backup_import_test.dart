@@ -97,15 +97,15 @@ void main() {
     expect(await roomCount(), 0);
   });
 
-  test('free users cannot import beyond the booking limit', () async {
+  test('free users can import any number of bookings within the room limit',
+      () async {
     final result = await backup.importFromJson(
       _hotelId,
-      jsonEncode(_backup(rooms: 1, bookings: 8)),
+      jsonEncode(_backup(rooms: 1, bookings: 40)),
       plan: PlanType.free,
     );
-    expect(result.status, BackupImportStatus.exceedsFreePlan);
-    expect(result.bookingCount, 8);
-    expect(await roomCount(), 0);
+    expect(result.status, isNot(BackupImportStatus.exceedsFreePlan));
+    expect(await roomCount(), 1);
   });
 
   test('existing rooms count towards the free limit (ids are merged)',
