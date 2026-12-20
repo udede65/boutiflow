@@ -12,8 +12,10 @@ class RevenueCatService {
     'REVENUECAT_APPLE_API_KEY',
     defaultValue: 'appl_SnWjBPnJxzbHKVujHtWxennhuiV',
   );
-  static const String _googleApiKey =
-      String.fromEnvironment('REVENUECAT_GOOGLE_API_KEY', defaultValue: '');
+  static const String _googleApiKey = String.fromEnvironment(
+    'REVENUECAT_GOOGLE_API_KEY',
+    defaultValue: 'goog_BoDuDooxeTpGgogHgGZCDrNKFHf',
+  );
 
   static const String _entitlementId = String.fromEnvironment(
     'REVENUECAT_ENTITLEMENT_ID',

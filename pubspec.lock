@@ -1009,10 +1009,10 @@ packages:
     dependency: "direct main"
     description:
       name: purchases_flutter
-      sha256: ab35dfa73c641715c0fb1e5a21cf9887fef945fe611e551f3d036e9ad1378d14
+      sha256: "74749d17e2fb133a7d537b663968b9b0110a6b834f357921598351ceb1f5848c"
       url: "https://pub.dev"
     source: hosted
-    version: "10.2.0"
+    version: "10.19.3"
   qr:
     dependency: transitive
     description:

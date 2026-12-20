@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 import '../../core/localization/app_localizations.dart';
+import '../../core/localization/store_text.dart';
 import '../../core/theme/neo_brutalist_theme.dart';
 import '../../services/revenuecat_service.dart';
 import '../settings/legal_page_links.dart';
@@ -330,8 +331,13 @@ class _PaywallPageState extends ConsumerState<PaywallPage> {
                 children: [
                   GestureDetector(
                     onTap: () async {
-                      final uri = Uri.parse(
-                          'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/');
+                      // Apple's standard EULA applies to App Store purchases;
+                      // on Google Play our own terms page is the agreement.
+                      final uri = usesGooglePlayStoreText
+                          ? buildLegalPageUri('terms.html',
+                              Localizations.localeOf(context).languageCode)
+                          : Uri.parse(
+                              'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/');
                       if (await canLaunchUrl(uri)) {
                         await launchUrl(uri,
                             mode: LaunchMode.externalApplication);

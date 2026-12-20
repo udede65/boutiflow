@@ -10,6 +10,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/localization/app_localizations.dart';
+import '../../core/localization/store_text.dart';
 import '../../core/models/entities.dart';
 import '../../state/app_state.dart';
 import '../../services/providers.dart';
@@ -711,6 +712,7 @@ class SettingsPage extends ConsumerWidget {
                         leading: const Icon(Icons.star_rounded,
                             color: Colors.amber, size: 28),
                         title: Text(
+                          googlePlayRateTitle(lang) ??
                           switch (lang) {
                             'tr' => 'Bizi App Store\'da Değerlendirin',
                             'de' => 'BoutiFlow im App Store bewerten',

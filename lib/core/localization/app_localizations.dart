@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'store_text.dart';
+
 const supportedLanguageCodes = ['en', 'tr', 'de', 'ru', 'fr', 'es', 'uk'];
 
 class AppLocalizations {
@@ -5270,11 +5272,15 @@ class AppLocalizations {
   };
 
   String t(String key) {
-    return _localizedValues[locale.languageCode]?[key] ??
+    final base = _localizedValues[locale.languageCode]?[key] ??
         _extendedLocalizedValues[locale.languageCode]?[key] ??
         _localizedValues['en']![key] ??
         _extendedLocalizedValues['en']?[key] ??
         key;
+    if (usesGooglePlayStoreText) {
+      return googlePlayStoreText(locale.languageCode, key, base) ?? base;
+    }
+    return base;
   }
 
   String tf(String key, [Map<String, Object?> params = const {}]) {
